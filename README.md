@@ -5,10 +5,6 @@ Python-Tool zur techno-ökonomischen Analyse eines netzentgeltfreien
 Elektrodenkessel als Backup) mit Wärmespeicher. Zentrale
 Zielgröße ist die **LCOH** (Levelized Cost of Heat, Wärmegestehungskosten).
 
-Teil der Masterarbeit von Marieke Stein (Sustainable Energy Engineering,
-Europa-Universität Flensburg) in Kooperation mit Green Wind Energy GmbH.
-Anwendungsfall: Windpark- und Nahwärmeprojekt in Siebeneichen (Amt Büchen).
-
 ## Konzept / Scope
 
 - **Input Windpark** (stundenscharfes Erzeugungsprofil, 8.760 Werte/Jahr), zwei Wege:
