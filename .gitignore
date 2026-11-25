@@ -21,7 +21,7 @@ htmlcov/
 # Jupyter
 .ipynb_checkpoints/
 
-# Ergebnisse / große oder sensible Inputdaten
+# Ergebnisse / groÃŸe oder sensible Inputdaten
 outputs/
 *.xlsx
 !config/**/*.yaml
@@ -32,8 +32,6 @@ Thumbs.db
 
 data/wetter_cache/
 variation*.csv
-.venv/
-*.egg-info/
 
 data/Siebeneichen_AEP_Park_Time_Variation_Je_WEA_1.txt
-nplots/
+plots/
