@@ -20,14 +20,26 @@ def test_load_config_setzt_verschachtelte_werte():
     assert config.fossile_referenz.aktiv is True
 
 
-def test_load_config_liest_strompreisszenarien():
+def test_load_config_liest_netzstrompreis():
     config = load_config(PARAMETER_CONFIG)
-    szenarien = config.wirtschaft.strompreisszenarien
-    assert szenarien.best_case_eur_pro_mwh == pytest.approx(70)
-    assert szenarien.realistisch_eur_pro_mwh == pytest.approx(90)
-    assert szenarien.worst_case_eur_pro_mwh == pytest.approx(130)
-    assert config.wirtschaft.strompreisszenario_aktiv == "realistisch"
-    assert szenarien.preis("worst_case") == pytest.approx(130)
+    assert config.wirtschaft.netzstrompreis_eur_pro_mwh == pytest.approx(90)
+
+
+def test_load_config_uebernimmt_alte_strompreisszenarien(tmp_path):
+    text = PARAMETER_CONFIG.read_text(encoding="utf-8").replace(
+        "  netzstrompreis_eur_pro_mwh: 90",
+        "  strompreisszenario_aktiv: worst_case\n  strompreisszenarien:\n"
+        "    best_case_eur_pro_mwh: 70\n    realistisch_eur_pro_mwh: 90\n    worst_case_eur_pro_mwh: 130\n"
+        "  #",
+    )
+    datei = tmp_path / "alt.yaml"
+    datei.write_text(text, encoding="utf-8")
+    assert load_config(datei).wirtschaft.netzstrompreis_eur_pro_mwh == pytest.approx(130)
+
+
+def test_waermepumpe_ausfaelle_haben_neutrale_defaults():
+    wp = load_config(PARAMETER_CONFIG).waermepumpe
+    assert wp.verfuegbarkeit == 1.0 and wp.wartung_tage == 0.0
 
 
 def test_load_config_datei_fehlt():

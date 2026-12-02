@@ -1,0 +1,97 @@
+# Vollstaendige Standard-Config fuer die Streamlit-Oberflaeche (app.py).
+# Alle Werte sind Platzhalter und werden in der Maske ueberschrieben.
+projektname: "LCOH-Tool Standardprojekt (Platzhalterwerte)"
+referenzjahr: 2023
+
+windpark:
+  quelle: csv
+  erzeugungsprofil_pfad: "data/erzeugungsprofil_beispiel.csv"
+  windpro_block: je_wea
+  verfuegbarkeit: 0.97
+  ausfall_dauer_h: 48
+  ausfall_seed: 42
+  windpowerlib:
+    breitengrad: 53.5
+    laengengrad: 10.6
+    anlagentyp: "E-141/4200"
+    nabenhoehe_m: 129
+    anzahl_anlagen: 1
+    parkwirkungsgrad: 0.9
+
+waermebedarf:
+  waermelast_pfad: "data/waermelast_beispiel.csv"
+  jahreswaermebedarf_mwh: 1110
+  lpagg:
+    breitengrad: 53.5
+    laengengrad: 10.75
+    jahr: 2027
+    feiertage_bundesland: SH
+    gebaeude:
+      EFH_1:
+        house_type: EFH
+        q_heiz_a_kwh: 15000
+        anzahl: 40
+        n_pers: 3
+        n_we: 1
+        sigma: 4
+      MFH_2:
+        house_type: MFH
+        q_heiz_a_kwh: 80000
+        anzahl: 5
+        n_pers: 30
+        n_we: 10
+        sigma: 2
+
+waermepumpe:
+  jazl: 3.2
+  nennleistung_kw: 800
+  verfuegbarkeit: 1.0
+  ausfall_dauer_h: 72
+  wartung_tage: 0
+  wartung_start: "07-01"
+
+backup:
+  typ: "elektrodenkessel"
+  wirkungsgrad: 0.98
+  nennleistung_kw: 1000
+
+speicher:
+  kapazitaet_kwh: 5000
+  verlust_pro_stunde: 0.002
+  max_ladeleistung_kw: 800
+
+wirtschaft:
+  wacc: 0.05
+  abschreibungsdauer_jahre: 20
+  netzstrompreis_eur_pro_mwh: 90
+  netzentgelt_eur_pro_mwh: 40
+  leistungspreis_eur_pro_kw_a: 30
+  abgaben_eur_pro_mwh: 0
+  capex_waermepumpe_eur: 600000
+  capex_backup_eur: 150000
+  capex_speicher_eur: 200000
+  capex_anschluss_eur: 400000
+  capex_netzanschluss_eur: 0
+  opex_fix_eur_pro_jahr: 30000
+
+regulatorik:
+  netzentgeltbefreiung_direktanschluss: true
+
+fossile_referenz:
+  aktiv: true
+  wirkungsgrad_kessel: 0.9
+  brennstoffpreis_eur_pro_mwh: 70
+  capex_eur: 250000
+
+steuerung:
+  marktpreis_zone: DE_LU
+  marktpreis_cache_ordner: data
+  preisschwelle_eur_pro_mwh: 0
+  speicher_untergrenze_stunden: 2
+  speicher_start_anteil: 0.5
+  direktstrom_bepreisung: marktpreis
+
+ppa:
+  preis_eur_pro_mwh: 60
+  sleeving_eur_pro_mwh: 0
+  abgaben_direktleitung_eur_pro_mwh: 0

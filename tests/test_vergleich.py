@@ -21,7 +21,7 @@ def _config():
     w.leistungspreis_eur_pro_kw_a = 0.0
     w.opex_fix_eur_pro_jahr = 100
     w.netzentgelt_eur_pro_mwh, w.abgaben_eur_pro_mwh = 40.0, 10.0
-    w.strompreisszenarien.realistisch_eur_pro_mwh = 90.0
+    w.netzstrompreis_eur_pro_mwh = 90.0
     config.waermepumpe.jazl, config.waermepumpe.nennleistung_kw = 4.0, 1000
     config.backup.wirkungsgrad, config.backup.nennleistung_kw = 1.0, 1000
     return config
@@ -32,7 +32,7 @@ def test_netzbezug_referenz_rechnet_strom_und_kosten_nach():
     ref = berechne_netzbezug_referenz(last, _config())
     assert ref.strombedarf_mwh == pytest.approx(0.25)  # 1000 kWh / JAZ 4
     # Kapital 1500 / 10 = 150; Strom 0,25 MWh * (90 + 40 + 10) = 35; Fix 100 -> 285 / 1 MWh
-    assert ref.lcoh_je_strompreisszenario_eur_pro_mwh["realistisch"] == pytest.approx(285.0)
+    assert ref.lcoh_eur_pro_mwh == pytest.approx(285.0)
     assert ref.ungedeckt_mwh == 0
 
 
@@ -48,16 +48,14 @@ def test_breakeven_macht_beide_varianten_gleich_teuer():
     config = load_config(STEUERUNG)
     ergebnis = berechne_projekt(config)
     v = ergebnis.vergleich
-    aktiv = v.szenario_aktiv
-    config.wirtschaft.capex_anschluss_eur = v.breakeven_leitungskosten_eur[aktiv]
+    config.wirtschaft.capex_anschluss_eur = v.breakeven_leitungskosten_eur
     neu = berechne_projekt(config)
-    assert neu.vergleich.vorteil_direktleitung_eur_pro_mwh[aktiv] == pytest.approx(0.0, abs=1e-6)
+    assert neu.vergleich.vorteil_direktleitung_eur_pro_mwh == pytest.approx(0.0, abs=1e-6)
 
 
 def test_vorteil_und_urteil_sind_konsistent():
     v = berechne_projekt(STEUERUNG).vergleich
-    assert v.direktleitung_lohnt_sich == (v.vorteil_direktleitung_eur_pro_mwh[v.szenario_aktiv] > 0)
-    assert set(v.breakeven_leitungskosten_eur) == {"best_case", "realistisch", "worst_case"}
+    assert v.direktleitung_lohnt_sich == (v.vorteil_direktleitung_eur_pro_mwh > 0)
 
 
 def test_abgaben_und_netzanschluss_wirken_auf_direktleitungsfall():
@@ -74,18 +72,18 @@ def test_abgaben_und_netzanschluss_wirken_auf_direktleitungsfall():
 def test_speicher_investition_zaehlt_in_beiden_varianten_gleich():
     config = _config()
     last = pd.Series(100.0, index=pd.date_range("2027-01-01", periods=10, freq="h"))
-    ohne = berechne_netzbezug_referenz(last, config).lcoh_je_strompreisszenario_eur_pro_mwh["realistisch"]
+    ohne = berechne_netzbezug_referenz(last, config).lcoh_eur_pro_mwh
     config.wirtschaft.capex_speicher_eur = 500
-    mit = berechne_netzbezug_referenz(last, config).lcoh_je_strompreisszenario_eur_pro_mwh["realistisch"]
+    mit = berechne_netzbezug_referenz(last, config).lcoh_eur_pro_mwh
     assert mit - ohne == pytest.approx(500 / 10)  # 500 EUR / 10 Jahre / 1 MWh
 
 
 def test_speicherkosten_aendern_den_vorteil_der_direktleitung_nicht():
     config = load_config(STEUERUNG)
     config.wirtschaft.capex_speicher_eur = 0
-    a = berechne_projekt(config).vergleich.vorteil_direktleitung_eur_pro_mwh["realistisch"]
+    a = berechne_projekt(config).vergleich.vorteil_direktleitung_eur_pro_mwh
     config.wirtschaft.capex_speicher_eur = 300_000
-    b = berechne_projekt(config).vergleich.vorteil_direktleitung_eur_pro_mwh["realistisch"]
+    b = berechne_projekt(config).vergleich.vorteil_direktleitung_eur_pro_mwh
     assert a == pytest.approx(b)
 
 

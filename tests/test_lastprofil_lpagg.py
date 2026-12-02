@@ -13,7 +13,6 @@ def test_gewerbe_mit_calculate_wirft_fehler():
 def test_baue_lpagg_cfg_uebersetzt_gebaeude():
     cfg = LpaggConfig(
         gebaeude={"EFH": GebaeudetypConfig(house_type="EFH", q_heiz_a_kwh=6000, anzahl=25, n_pers=3, n_we=1)},
-        try_region=4,
         jahr=2027,
     )
     lpagg_cfg = baue_lpagg_cfg(cfg, "wetter.dat")
@@ -23,13 +22,16 @@ def test_baue_lpagg_cfg_uebersetzt_gebaeude():
     assert lpagg_cfg["settings"]["start"] == [2027, 1, 1, 0, 0, 0]
 
 
-def test_erzeuge_waermelast_lpagg_liefert_jahresprofil():
+def test_erzeuge_waermelast_lpagg_liefert_jahresprofil(monkeypatch):
     pytest.importorskip("lpagg")
+    import lcoh_tool.wetterdaten as wd
+
+    monkeypatch.setattr(wd, "lade_wetterdaten", lambda cfg: _wetter(cfg.jahr))
     cfg = LpaggConfig(
         gebaeude={"EFH": GebaeudetypConfig(house_type="EFH", q_heiz_a_kwh=6000, anzahl=3, n_pers=3, n_we=1)},
         jahr=2027,
     )
-    profil = erzeuge_waermelast_lpagg(cfg)
+    profil = erzeuge_waermelast_lpagg(cfg, wetter_standort=(53.5, 10.6, 2023))
     assert len(profil) == 8760
     assert str(profil.index[0]) == "2027-01-01 00:00:00"
     assert (profil >= 0).all()
@@ -85,7 +87,6 @@ def test_lpagg_mit_era5_und_skalierung_auf_jahreswert(monkeypatch):
     monkeypatch.setattr(wd, "lade_wetterdaten", lambda cfg: _wetter(cfg.jahr))
     cfg = LpaggConfig(
         gebaeude={"EFH": GebaeudetypConfig(house_type="EFH", anzahl=3, n_pers=3, n_we=1)},
-        wetterquelle="era5",
         jahr=2027,
     )
     profil = erzeuge_waermelast_lpagg(cfg, jahreswaermebedarf_mwh=50, wetter_standort=(53.5, 10.6, 2023))
@@ -98,7 +99,6 @@ def test_era5_ohne_standort_wirft_fehler():
     pytest.importorskip("lpagg")
     cfg = LpaggConfig(
         gebaeude={"EFH": GebaeudetypConfig(house_type="EFH", q_heiz_a_kwh=6000, anzahl=1, n_pers=3, n_we=1)},
-        wetterquelle="era5",
     )
     with pytest.raises(ValueError, match="breitengrad"):
         erzeuge_waermelast_lpagg(cfg)

@@ -15,10 +15,7 @@ from typing import Any, Literal, Optional
 import yaml
 
 BackupTyp = Literal["elektrodenkessel"]  # gaskessel: fuer eine spaetere Version vorgesehen
-Strompreisszenario = Literal["best_case", "realistisch", "worst_case"]
 
-
-Wetterquelle = Literal["open_meteo", "era5", "csv"]
 
 
 @dataclass
@@ -35,11 +32,7 @@ class WindpowerlibConfig:
     parkwirkungsgrad: float = 0.9  # pauschale Abschattungs-/Parkverluste (0..1)
     rauigkeitslaenge_m: float = 0.15
     rauigkeitsquelle: Literal["auto", "konstant", "era5"] = "auto"
-    # era5 (Copernicus CDS) erlaubt nach Lizenz auch kommerzielle Nutzung;
-    # open_meteo ist in der kostenlosen Variante nur nicht-kommerziell nutzbar.
-    wetterquelle: Wetterquelle = "era5"
-    wetter_pfad: Optional[str] = None  # nur bei wetterquelle "csv"
-    wind_messhoehe_m: float = 100.0  # Hoehe der Windgeschwindigkeit in der Wetter-CSV
+    # Wetterquelle ist immer ERA5 (Copernicus CDS, Lizenz erlaubt auch kommerzielle Nutzung).
     wetter_cache_ordner: Optional[str] = "data/wetter_cache"
 
 
@@ -87,18 +80,14 @@ class LpaggConfig:
     """Waermelast aus Gebaeudetypen ueber lpagg (siehe ``lastprofil_lpagg.py``)."""
 
     gebaeude: dict[str, GebaeudetypConfig]
-    # Wetter fuer die Lastverteilung: "era5" = Temperatur des Wetterjahres aus dem CDS
-    # (gleicher Standort/Jahr wie der Windpark, falls nicht eigens angegeben),
-    # "try" = mitgeliefertes DWD-Testreferenzjahr (try_region).
-    wetterquelle: Literal["try", "era5"] = "try"
-    wetterjahr: Optional[int] = None  # nur era5; Standard: Jahr des Windparks
-    breitengrad: Optional[float] = None  # nur era5; Standard: Standort des Windparks
+    # Wetter fuer die Lastverteilung ist immer ERA5: Temperatur des Wetterjahres aus dem CDS
+    # (gleicher Standort/Jahr wie der Windpark, falls nicht eigens angegeben).
+    wetterjahr: Optional[int] = None  # Standard: Jahr des Windparks
+    breitengrad: Optional[float] = None  # Standard: Standort des Windparks
     laengengrad: Optional[float] = None
     wetter_cache_ordner: Optional[str] = "data/wetter_cache"
-    try_region: int = 4  # DWD-Testreferenzjahr 2010, Region 1..15 (4 = Potsdam)
     jahr: int = 2027
     sommer_temperaturgrenze_c: float = 12.0
-    wetter_pfad: Optional[str] = None  # eigene DWD-TRY-Datei statt der mitgelieferten
     feiertage_land: str = "DE"
     feiertage_bundesland: Optional[str] = "SH"
 
@@ -128,6 +117,17 @@ class WaermebedarfConfig:
 class WaermepumpeConfig:
     jazl: float  # Jahresarbeitszahl (COP im Jahresmittel)
     nennleistung_kw: float
+    # Ausfaelle der Waermepumpe (siehe ``verfuegbarkeit.py``): Waehrend eines Ausfalls hat sie
+    # keine Leistung; Elektrodenkessel, Speicher und Netz muessen die Waerme liefern.
+    # Stoerung/Defekt: Anteil der Jahresstunden, in dem die WP laeuft (1.0 = keine Ausfaelle),
+    # verteilt auf zufaellige, aber reproduzierbare (seed) Bloecke von ``ausfall_dauer_h`` Stunden.
+    verfuegbarkeit: float = 1.0
+    ausfall_dauer_h: int = 72
+    ausfall_seed: int = 7
+    # Geplante Wartung: ein zusammenhaengender Block von ``wartung_tage`` Tagen ab ``wartung_start``
+    # ("MM-TT", Standard 1. Juli, also in der Heizpause). 0 = keine Wartung.
+    wartung_tage: float = 0.0
+    wartung_start: str = "07-01"
 
 
 @dataclass
@@ -147,32 +147,14 @@ class SpeicherConfig:
 
 
 @dataclass
-class Strompreisszenarien:
-    """Drei Preispfade fuer den Rueckfall-Netzbezug, zur Auswahl/zum Vergleich.
-
-    Die Netzentgelte selbst (``WirtschaftConfig.netzentgelt_eur_pro_mwh``) sind
-    davon unabhaengig und kommen in allen drei Szenarien gleich oben drauf.
-    """
-
-    best_case_eur_pro_mwh: float
-    realistisch_eur_pro_mwh: float
-    worst_case_eur_pro_mwh: float
-
-    def preis(self, szenario: Strompreisszenario) -> float:
-        return {
-            "best_case": self.best_case_eur_pro_mwh,
-            "realistisch": self.realistisch_eur_pro_mwh,
-            "worst_case": self.worst_case_eur_pro_mwh,
-        }[szenario]
-
-
-@dataclass
 class WirtschaftConfig:
     wacc: float  # gewichtete Kapitalkosten, z. B. 0.05
     abschreibungsdauer_jahre: int
-    strompreisszenarien: Strompreisszenarien
     netzentgelt_eur_pro_mwh: float
-    strompreisszenario_aktiv: Strompreisszenario = "realistisch"
+    # Energiepreis des Netzbezugs (Rueckfall, Fall 1) in EUR/MWh ohne Netzentgelt und Abgaben.
+    # Ein einzelner Wert; Preisvarianten (best/realistisch/worst) gehoeren in die
+    # Sensitivitaetsanalyse (variation.py, --netzstrompreise).
+    netzstrompreis_eur_pro_mwh: float = 90.0
     capex_waermepumpe_eur: float = 0.0
     capex_backup_eur: float = 0.0
     capex_speicher_eur: float = 0.0
@@ -265,6 +247,20 @@ class ToolConfig:
     ppa: Optional[PpaConfig] = None
 
 
+def _ohne_wetterquelle(block: dict, weitere: tuple[str, ...]) -> dict:
+    """Entfernt die frueheren Wetter-Schluessel aus alten Configs. Die Wetterquelle ist immer ERA5;
+    eine andere (open_meteo, csv, try) wird nicht mehr unterstuetzt und fuehrt zu einem Fehler."""
+    block = dict(block)
+    quelle = block.pop("wetterquelle", "era5")
+    if quelle != "era5":
+        raise ValueError(
+            f"wetterquelle '{quelle}' wird nicht mehr unterstuetzt: Wetterdaten kommen immer aus ERA5."
+        )
+    for schluessel in weitere:
+        block.pop(schluessel, None)
+    return block
+
+
 def load_config(pfad: str | Path) -> ToolConfig:
     """Laedt eine YAML-Konfigurationsdatei und baut daraus ein ToolConfig-Objekt.
 
@@ -279,19 +275,21 @@ def load_config(pfad: str | Path) -> ToolConfig:
         rohdaten = yaml.safe_load(f)
 
     wirtschaft_rohdaten = dict(rohdaten["wirtschaft"])
-    strompreisszenarien = Strompreisszenarien(
-        **wirtschaft_rohdaten.pop("strompreisszenarien")
-    )
+    # Aeltere Configs enthalten drei Strompreisszenarien: daraus wird der aktive Wert uebernommen.
+    szenarien = wirtschaft_rohdaten.pop("strompreisszenarien", None)
+    aktiv = wirtschaft_rohdaten.pop("strompreisszenario_aktiv", "realistisch")
+    if szenarien and "netzstrompreis_eur_pro_mwh" not in wirtschaft_rohdaten:
+        wirtschaft_rohdaten["netzstrompreis_eur_pro_mwh"] = szenarien[f"{aktiv}_eur_pro_mwh"]
 
     windpark_rohdaten = dict(rohdaten["windpark"])
     if windpark_rohdaten.get("windpowerlib") is not None:
         windpark_rohdaten["windpowerlib"] = WindpowerlibConfig(
-            **windpark_rohdaten["windpowerlib"]
+            **_ohne_wetterquelle(windpark_rohdaten["windpowerlib"], ("wetter_pfad", "wind_messhoehe_m"))
         )
 
     waermebedarf_rohdaten = dict(rohdaten.get("waermebedarf") or {})
     if waermebedarf_rohdaten.get("lpagg") is not None:
-        lpagg_rohdaten = dict(waermebedarf_rohdaten["lpagg"])
+        lpagg_rohdaten = _ohne_wetterquelle(waermebedarf_rohdaten["lpagg"], ("try_region", "wetter_pfad"))
         lpagg_rohdaten["gebaeude"] = {
             name: GebaeudetypConfig(**werte)
             for name, werte in lpagg_rohdaten["gebaeude"].items()
@@ -305,9 +303,7 @@ def load_config(pfad: str | Path) -> ToolConfig:
         waermepumpe=WaermepumpeConfig(**rohdaten["waermepumpe"]),
         backup=BackupConfig(**rohdaten["backup"]),
         speicher=SpeicherConfig(**rohdaten["speicher"]),
-        wirtschaft=WirtschaftConfig(
-            strompreisszenarien=strompreisszenarien, **wirtschaft_rohdaten
-        ),
+        wirtschaft=WirtschaftConfig(**wirtschaft_rohdaten),
         regulatorik=RegulatorikConfig(**rohdaten.get("regulatorik", {})),
         fossile_referenz=FossileReferenzConfig(**rohdaten.get("fossile_referenz", {})),
         steuerung=(

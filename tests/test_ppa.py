@@ -29,21 +29,19 @@ def test_fall2_minus_fall3_ist_netzentgelt_auf_direktstrom_minus_leitung():
     cfg.wirtschaft.capex_anschluss_eur = 0.0  # keine Leitungskosten
     e = berechne_projekt(cfg)
     v = e.vergleich
-    s = v.szenario_aktiv
     direkt_mwh = e.bilanz["direktanschluss_kwh"].sum() / 1000
     q = e.lcoh.jaehrliche_waermemenge_mwh
-    assert v.vorteil_vs_ppa_netz_eur_pro_mwh[s] == pytest.approx(40.0 * direkt_mwh / q)
+    assert v.vorteil_vs_ppa_netz_eur_pro_mwh == pytest.approx(40.0 * direkt_mwh / q)
     assert v.direktleitung_lohnt_sich
 
 
 def test_breakeven_gegen_ppa_netz_ist_konsistent():
     cfg = _cfg(sleeving_eur_pro_mwh=2.0)
     e = berechne_projekt(cfg)
-    s = e.vergleich.szenario_aktiv
-    be = e.vergleich.breakeven_vs_ppa_netz_eur[s]
+    be = e.vergleich.breakeven_vs_ppa_netz_eur
     cfg.wirtschaft.capex_anschluss_eur = be
     e2 = berechne_projekt(cfg)
-    assert e2.vergleich.vorteil_vs_ppa_netz_eur_pro_mwh[s] == pytest.approx(0.0, abs=1e-6)
+    assert e2.vergleich.vorteil_vs_ppa_netz_eur_pro_mwh == pytest.approx(0.0, abs=1e-6)
 
 
 def test_hinweis_bei_zu_niedrigem_ppa_preis():
@@ -77,3 +75,20 @@ def test_verfuegbarkeit_erzeugt_rueckfall():
     cfg.windpark.ausfall_dauer_h = 6
     e = berechne_projekt(cfg)
     assert (e.erzeugung_kwh == 0).sum() >= round(0.5 * len(e.erzeugung_kwh))
+
+
+def test_waermepumpe_ausfall_kessel_und_netz_uebernehmen():
+    cfg = _cfg()
+    basis = berechne_projekt(cfg)
+    start = basis.bilanz.index[0]
+    cfg.waermepumpe.wartung_tage = len(basis.bilanz) / 24  # gesamter Zeitraum ohne WP
+    cfg.waermepumpe.wartung_start = f"{start.month:02d}-{start.day:02d}"
+    e = berechne_projekt(cfg)
+    b = e.bilanz
+    assert not b["wp_betriebsbereit"].any()
+    assert b["strom_wp_direkt_kwh"].sum() == 0 and b["strom_wp_netz_kwh"].sum() == 0
+    assert b["strom_bk_direkt_kwh"].sum() + b["strom_bk_netz_kwh"].sum() > 0
+    assert e.kennzahlen.wp_ausfall_stunden == len(b)
+    assert any("Waermepumpe faellt" in h for h in e.kennzahlen.hinweise)
+    # Der Kessel braucht pro Waerme mehr Strom als die WP -> mehr Strom, hoehere LCOH
+    assert e.lcoh.lcoh_eur_pro_mwh > basis.lcoh.lcoh_eur_pro_mwh

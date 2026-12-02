@@ -12,18 +12,15 @@ Zielgröße ist die **LCOH** (Levelized Cost of Heat, Wärmegestehungskosten).
     Erzeugung wird dann **nicht** im Tool modelliert. Auch als Datei-Upload
     (z. B. aus einer GUI) möglich.
   - **Schnellabschätzung mit windpowerlib** (optional): Standort, Anlagentyp,
-    Nabenhöhe und Anlagenzahl genügen; Wetterdaten kommen aus ERA5 (Standard:
-    direkt über den Copernicus CDS, auch kommerziell nutzbar), über Open-Meteo
-    (nur für Demos/nicht-kommerzielle Nutzung, Lizenz der kostenlosen API) oder
-    aus einer eigenen Wetter-CSV. Grobe Näherung (ca. 30 km Auflösung, pauschale Parkverluste),
+    Nabenhöhe und Anlagenzahl genügen; Wetterdaten kommen immer aus ERA5
+    (direkt über den Copernicus CDS, auch kommerziell nutzbar). Grobe Näherung (ca. 30 km Auflösung, pauschale Parkverluste),
     ersetzt kein Ertragsgutachten.
 - **Input Wärmebedarf** (stundenscharf), drei Wege in dieser Priorität:
   1. **Projektbezogene CSV** (auch als Upload).
   2. **Gebäudetypen und -anzahl über lpagg:** Aus EFH/MFH/Gewerbe, jährlichem
      Heizenergie- und Warmwasserbedarf und Gebäudeanzahl erzeugt lpagg ein
-     Stundenprofil (VDI 4655 für Wohngebäude, BDEW für Gewerbe) auf Basis des
-     DWD-Testreferenzjahres 2010 (Region frei wählbar, Standard Region 4 =
-     Potsdam) inkl. Feiertagen, Sommerzeit und Gleichzeitigkeit. Enthalten
+     Stundenprofil (VDI 4655 für Wohngebäude, BDEW für Gewerbe) auf Basis der
+     ERA5-Temperatur des Wetterjahres inkl. Feiertagen, Sommerzeit und Gleichzeitigkeit. Enthalten
      sind Raumheizung und Trinkwarmwasser; Kälte und Netzverluste nicht.
   3. **Nur Jahreswärmebedarf:** einfaches saisonales Platzhalter-Muster.
 - **Bilanz:** Für jede Stunde wird geprüft, ob die Windleistung den
@@ -41,9 +38,9 @@ Zielgröße ist die **LCOH** (Levelized Cost of Heat, Wärmegestehungskosten).
 ## Vergleich: Direktleitung oder reiner Netzbezug
 
 Das Tool stellt zwei Varianten gegenüber (`vergleich.py`, Ausgabe „Vergleich“):
-**A** = nur Netzbezug (Wärmepumpe + Backup + Wärmespeicher, Strom zu Szenariopreis + Netzentgelt + Abgaben,
+**A** = nur Netzbezug (Wärmepumpe + Backup + Wärmespeicher, Strom zu Netzstrompreis + Netzentgelt + Abgaben,
 keine Leitung; der Wärmespeicher gilt in beiden Varianten gleich) und **B** = Direktleitung + Netzbezug (normale Rechnung).
-Ausgegeben werden LCOH beider Varianten je Szenario, der Vorteil der Direktleitung (A − B,
+Ausgegeben werden LCOH beider Varianten (ein Netzstrompreis, `wirtschaft.netzstrompreis_eur_pro_mwh`), der Vorteil der Direktleitung (A − B,
 positiv = lohnt sich) und die **Break-even-Leitungskosten**: die maximale Investition in die
 Direktleitung (`capex_anschluss_eur`), bei der beide gleich teuer sind. Die Variationsrechnung
 enthält beides als Spalten. Regulatorik: `regulatorik.netzentgeltbefreiung_direktanschluss` (Standard `true`) legt fest, ob der
@@ -69,10 +66,9 @@ angegeben. lpagg liefert dann **nur die Verteilung** (VDI 4655 / BDEW, Feiertage
 Gleichzeitigkeit); das Profil wird auf den Jahreswert skaliert. `q_heiz_a_kwh` je
 Gebäudetyp ist optional (relative Größe); ohne Angabe wird gleichmäßig verteilt.
 
-Wetter für die Lastverteilung: `lpagg.wetterquelle: era5` holt die Temperatur des
-Wetterjahres aus dem Copernicus CDS (Standort und Jahr des Windparks, oder eigene
-`breitengrad`/`laengengrad`/`wetterjahr`; gleicher Cache wie beim Wind). `try` nutzt
-das mitgelieferte DWD-Testreferenzjahr.
+Wetter für die Lastverteilung: Die Temperatur des Wetterjahres kommt aus ERA5
+(Copernicus CDS; Standort und Jahr des Windparks, oder eigene
+`breitengrad`/`laengengrad`/`wetterjahr`; gleicher Cache wie beim Wind).
 
 ## Preisgesteuerte Direktleitung
 
@@ -111,7 +107,7 @@ master-thesis/
 │   ├── config.py              Konfiguration laden/validieren
 │   ├── erzeugungsprofil.py    Windpark-Erzeugungsprofil aus CSV einlesen
 │   ├── windpark.py            Erzeugungsprofil per windpowerlib (optional)
-│   ├── wetterdaten.py         Wetterdaten: Open-Meteo, ERA5 (CDS), eigene CSV
+│   ├── wetterdaten.py         Wetterdaten: ERA5 (Copernicus CDS)
 │   ├── waermebedarf.py        Wärmelastprofil aus CSV / Jahreswert
 │   ├── lastprofil_lpagg.py    Wärmelastprofil aus Gebäudetypen per lpagg (optional)
 │   ├── bilanz.py              Stundenscharfe Bilanz Erzeugung vs. Bedarf
@@ -234,3 +230,36 @@ Netzspitze (Leistungspreis) und kann diesen Fall verteuern.
   Bloecke zufaellig, aber reproduzierbar auf Null setzen. Nur ansetzen, wenn der Ertrag (z. B. WindPRO)
   keine Verfuegbarkeit enthaelt. Erst durch Ausfaelle entsteht Netzbezug mit Direktleitung; ein Speicher
   ueberbrueckt kurze Ausfaelle.
+
+### Waermepumpe: Wartung und Stoerung
+
+* `waermepumpe.verfuegbarkeit` (0..1), `ausfall_dauer_h`, `ausfall_seed`: Stoerung/Defekt als zufaellige,
+  reproduzierbare Bloecke, in denen die WP keine Leistung hat.
+* `waermepumpe.wartung_tage`, `wartung_start` ("MM-TT", Standard 01.07.): geplanter Stillstand als ein Block.
+* In Ausfallstunden springen Elektrodenkessel, Speicher und Netz ein; die Referenz "Netzbezug ohne PPA"
+  nutzt dieselben Ausfallstunden. Kennzahl: `wp_ausfall_stunden`.
+
+### Netzstrompreis und Sensitivitaetsanalyse
+
+Die drei Strompreisszenarien (best/realistisch/worst) entfallen im Hauptlauf. Es gilt ein Wert
+(`wirtschaft.netzstrompreis_eur_pro_mwh`). Preisvarianten rechnet die Sensitivitaetsanalyse:
+`python -m lcoh_tool.variation --config ... --speicher 5000 --schwellen 0 --netzstrompreise 70 90 130`
+bzw. in der Streamlit-Oberflaeche das Feld "Weitere Netzstrompreise fuer Sensitivitaet" neben dem Netzstrompreis (leer = keine Sensitivitaet).
+Alte Configs mit `strompreisszenarien` werden weiter gelesen (der aktive Wert wird uebernommen).
+
+### Streamlit-Oberflaeche
+
+Start: `pip install -e ".[gui]"` (und bei Bedarf `.[wind]`, `.[lpagg]`), dann `streamlit run app.py`.
+
+* **Zwei Seiten:** *Eingabe* (alle Parameter) und *Ergebnis* (Kennzahlen, Fallvergleich, Sensitivitaet,
+  Zeitreihen, CSV-Download). "Berechnen" wechselt automatisch auf die Ergebnisseite.
+* **Eine Config:** Grundlage ist `config/standard.yaml` (vollstaendig, Platzhalterwerte); es gibt keine Config-Auswahl.
+* **Karte (Tab Standort):** Windpark und Waermenetz als Marker; die Pins lassen sich per Drag and Drop verschieben, ein Klick setzt den gewaehlten Standort,
+  Breiten-/Laengengrad sind zusaetzlich als Zahlenfelder editierbar. Angezeigt wird die Luftlinie.
+  Der Windpark-Standort steuert das ERA5-Wetter fuer windpowerlib, der Waermenetz-Standort die ERA5-Temperatur
+  fuer lpagg.
+* **Wetterquelle:** fest ERA5 (Wind und Waermelast-Temperatur), in der Maske nicht aenderbar.
+* **WEA-Auswahl:** Mit Quelle windpowerlib waehlt man den Anlagentyp aus der windpowerlib-Datenbank
+  (`wea_katalog.py`); Nennleistung, Rotordurchmesser und die angebotenen Nabenhoehen erscheinen automatisch.
+* **lpagg-Gebaeude:** Bei der Waermelast-Quelle lpagg pflegt man die Gebaeude in einer Tabelle
+  (Typ, Anzahl, Heizwaerme je Gebaeude, Personen, Wohneinheiten, sigma) plus Wetterquelle, Kalenderjahr, Bundesland.

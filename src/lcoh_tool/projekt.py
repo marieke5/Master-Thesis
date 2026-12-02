@@ -50,6 +50,7 @@ class Kennzahlen:
     direktstrom_kosten_eur: float = 0.0
     direktstrom_durchschnittspreis_eur_mwh: float = 0.0  # mengengewichtet
     deckungsluecke_mwh: float = 0.0
+    wp_ausfall_stunden: int = 0  # Stunden ohne Waermepumpe (Wartung/Stoerung)
 
 
 @dataclass
@@ -87,7 +88,7 @@ def berechne_kennzahlen(bilanz: pd.DataFrame, config: ToolConfig) -> Kennzahlen:
     gesteuert = config.steuerung is not None and "direktleitung_aktiv" in bilanz
     if rueckfall_stunden == 0 and not gesteuert:
         hinweise.append(
-            "Kein Rueckfallstrom: Die LCOH haengt damit nicht von den Strompreisszenarien ab "
+            "Kein Rueckfallstrom: Die LCOH haengt damit nicht vom Netzstrompreis ab "
             "(Direktstrom kostet im Modell derzeit nichts)."
         )
     installiert_kw = config.waermepumpe.nennleistung_kw + config.backup.nennleistung_kw
@@ -127,6 +128,14 @@ def berechne_kennzahlen(bilanz: pd.DataFrame, config: ToolConfig) -> Kennzahlen:
         if bilanz["direktleitung_aktiv"].sum() == 0:
             hinweise.append(
                 "Die Direktleitung wurde nie genutzt: Preisschwelle oder Preisreihe pruefen."
+            )
+
+    if "wp_betriebsbereit" in bilanz:
+        extra["wp_ausfall_stunden"] = int((~bilanz["wp_betriebsbereit"]).sum())
+        if extra["wp_ausfall_stunden"] > 0:
+            hinweise.append(
+                f"Waermepumpe faellt in {extra['wp_ausfall_stunden']} Stunden aus (Wartung/Stoerung): "
+                "Kessel, Speicher und Netz springen ein."
             )
 
     return Kennzahlen(

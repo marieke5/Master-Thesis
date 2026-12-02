@@ -45,3 +45,10 @@ def test_breakeven_interpolation():
     assert breakeven_direktstrompreis(g) == pytest.approx(50.0)
     g["vorteil_vs_netzbezug_eur_mwh"] = [-5.0, -10.0]
     assert breakeven_direktstrompreis(g) is None
+
+
+def test_netzstrompreis_variation_ist_der_preisvergleich():
+    tabelle = variiere(load_config(CONFIG), [5000], [0], netzstrompreise_eur_mwh=[70, 90, 130])
+    assert list(tabelle["netzstrompreis_eur_mwh"]) == [70, 90, 130]
+    # Fall A (Netzbezug) wird mit dem Netzstrompreis teurer, der Vorteil der Direktleitung waechst
+    assert tabelle["vorteil_vs_netzbezug_eur_mwh"].is_monotonic_increasing

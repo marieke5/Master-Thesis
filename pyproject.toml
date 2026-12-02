@@ -24,6 +24,8 @@ entsoe = ["entsoe-py"]
 # Waermelast aus Gebaeudetypen (waermebedarf.lpagg); lpagg ist nicht auf PyPI,
 # daher Installation aus dem GitHub-Archiv (fester Stand, kein git noetig)
 lpagg = ["lpagg @ https://github.com/jnettels/lpagg/archive/fc693a2bb4d1941f1120e8959c567d43af22ccbb.zip"]
+# Streamlit-Oberflaeche (app.py) mit Karte fuer die Standorte
+gui = ["streamlit>=1.40", "folium", "streamlit-folium"]
 dev = ["pytest>=7.4"]
 alle = [
     "windpowerlib>=0.2.2",
@@ -31,6 +33,9 @@ alle = [
     "xarray",
     "netCDF4",
     "entsoe-py",
+    "streamlit>=1.40",
+    "folium",
+    "streamlit-folium",
     "lpagg @ https://github.com/jnettels/lpagg/archive/fc693a2bb4d1941f1120e8959c567d43af22ccbb.zip",
     "pytest>=7.4",
 ]

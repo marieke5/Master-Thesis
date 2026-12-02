@@ -28,6 +28,7 @@ from __future__ import annotations
 import pandas as pd
 
 from lcoh_tool.config import ToolConfig
+from lcoh_tool.verfuegbarkeit import waermepumpe_betriebsbereit
 
 
 def berechne_bilanz_preisgesteuert(
@@ -58,7 +59,9 @@ def berechne_bilanz_preisgesteuert(
     preis_np = preis.to_numpy()
 
     jazl = config.waermepumpe.jazl
-    p_wp = config.waermepumpe.nennleistung_kw
+    p_wp_nenn = config.waermepumpe.nennleistung_kw
+    # Wartung/Stoerung der Waermepumpe: in Ausfallstunden hat sie keine Leistung.
+    wp_ok = waermepumpe_betriebsbereit(index, config.waermepumpe).to_numpy()
     eta = config.backup.wirkungsgrad
     p_bk = config.backup.nennleistung_kw
     kap = config.speicher.kapazitaet_kwh
@@ -92,6 +95,7 @@ def berechne_bilanz_preisgesteuert(
     for i in range(n):
         s *= 1 - verlust
         q, w, p = last[i], wind[i], preis_np[i]
+        p_wp = p_wp_nenn * wp_ok[i]
 
         niedrig = p <= schwelle
         noet = (not niedrig) and q > 0 and s <= untergrenze
@@ -150,6 +154,7 @@ def berechne_bilanz_preisgesteuert(
         {
             "waermelast_kwh": waermelast_kwh,
             "strombedarf_wp_kwh": waermelast_kwh / jazl,
+            "wp_betriebsbereit": wp_ok > 0,
             "erzeugung_kwh": wind,
             "marktpreis_eur_mwh": preis,
             "direktleitung_aktiv": aktiv,

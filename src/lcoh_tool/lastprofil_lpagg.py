@@ -1,8 +1,8 @@
 """Waermelastprofil aus Gebaeudetypen und -anzahl mit lpagg.
 
 lpagg (https://github.com/jnettels/lpagg, MIT) erzeugt aus Gebaeudetypen
-(VDI 4655 fuer Wohngebaeude, BDEW fuer Gewerbe), Jahresverbraeuchen und einem
-DWD-Testreferenzjahr ein stuendliches Lastprofil und beruecksichtigt dabei
+(VDI 4655 fuer Wohngebaeude, BDEW fuer Gewerbe), Jahresverbraeuchen und der
+ERA5-Temperatur des Referenzjahrs ein stuendliches Lastprofil und beruecksichtigt dabei
 Feiertage, Sommerzeit und die Gleichzeitigkeit mehrerer Gebaeude.
 
 Hier wird nur die Heizwaerme verwendet: Raumheizung (E_th_RH) plus
@@ -75,7 +75,7 @@ def baue_lpagg_cfg(
             "Q_Heiz_a": q_heiz,
             "Q_TWW_a": g.q_tww_a_kwh,
             "W_a": g.w_a_kwh,
-            "TRY": cfg.try_region,
+            "TRY": 4,  # nur formal noetig; die Temperatur kommt aus der ERA5-Wetterdatei
             "house_type": g.house_type,
             "N_Pers": g.n_pers,
             "N_WE": g.n_we,
@@ -150,7 +150,7 @@ def erzeuge_waermelast_lpagg(
 
     lpagg liefert die Lastverteilung. Ist ``jahreswaermebedarf_mwh`` gesetzt, wird das
     Profil auf diese Jahressumme skaliert. ``wetter_standort`` = (Breite, Laenge, Jahr)
-    ist der Standard fuer ``wetterquelle: era5``, wenn die Config keinen eigenen nennt.
+    ist der Standard fuer den ERA5-Abruf, wenn die Config keinen eigenen nennt.
     """
     import tempfile
 
@@ -159,7 +159,6 @@ def erzeuge_waermelast_lpagg(
         import matplotlib
 
         matplotlib.use("Agg")  # keine Fenster/Plots aus lpagg
-        import lpagg
         from lpagg.agg import aggregator_run, perform_configuration
     except ImportError as fehler:
         raise ImportError(
@@ -170,41 +169,29 @@ def erzeuge_waermelast_lpagg(
     gesamt_kwh = jahreswaermebedarf_mwh * 1000 if jahreswaermebedarf_mwh else None
 
     with tempfile.TemporaryDirectory() as ordner:
-        if cfg.wetterquelle == "era5":
-            from lcoh_tool.config import WindpowerlibConfig
-            from lcoh_tool.wetterdaten import lade_wetterdaten
+        from lcoh_tool.config import WindpowerlibConfig
+        from lcoh_tool.wetterdaten import lade_wetterdaten
 
-            breite = cfg.breitengrad if cfg.breitengrad is not None else (wetter_standort or (None,))[0]
-            laenge = cfg.laengengrad if cfg.laengengrad is not None else (wetter_standort or (0, None))[1]
-            jahr = cfg.wetterjahr or (wetter_standort or (0, 0, None))[2]
-            if breite is None or laenge is None or jahr is None:
-                raise ValueError(
-                    "lpagg wetterquelle 'era5' braucht breitengrad, laengengrad und wetterjahr "
-                    "(oder einen Windpark-Block windpowerlib, dessen Werte dann gelten)."
-                )
-            wetter = lade_wetterdaten(
-                WindpowerlibConfig(
-                    breitengrad=breite,
-                    laengengrad=laenge,
-                    jahr=jahr,
-                    wetterquelle="era5",
-                    rauigkeitsquelle="konstant",  # lpagg braucht nur die Temperatur
-                    wetter_cache_ordner=cfg.wetter_cache_ordner,
-                )
+        breite = cfg.breitengrad if cfg.breitengrad is not None else (wetter_standort or (None,))[0]
+        laenge = cfg.laengengrad if cfg.laengengrad is not None else (wetter_standort or (0, None))[1]
+        jahr = cfg.wetterjahr or (wetter_standort or (0, 0, None))[2]
+        if breite is None or laenge is None or jahr is None:
+            raise ValueError(
+                "lpagg braucht breitengrad, laengengrad und wetterjahr fuer die ERA5-Temperatur "
+                "(oder einen Windpark-Block windpowerlib, dessen Werte dann gelten)."
             )
-            wetter_pfad = os.path.join(ordner, "era5_igs.dat")
-            schreibe_era5_als_igs(wetter, wetter_pfad)
-            wetter_typ = "IGS"
-        else:
-            wetter_pfad = os.path.abspath(
-                cfg.wetter_pfad
-                or os.path.join(
-                    os.path.dirname(lpagg.__file__),
-                    "resources_weather",
-                    f"TRY2010_{cfg.try_region:02d}_Jahr.dat",
-                )
+        wetter = lade_wetterdaten(
+            WindpowerlibConfig(
+                breitengrad=breite,
+                laengengrad=laenge,
+                jahr=jahr,
+                rauigkeitsquelle="konstant",  # lpagg braucht nur die Temperatur
+                wetter_cache_ordner=cfg.wetter_cache_ordner,
             )
-            wetter_typ = "DWD"
+        )
+        wetter_pfad = os.path.join(ordner, "era5_igs.dat")
+        schreibe_era5_als_igs(wetter, wetter_pfad)
+        wetter_typ = "IGS"
 
         lpagg_cfg = perform_configuration(
             cfg=baue_lpagg_cfg(cfg, wetter_pfad, gesamt_kwh, wetter_typ), ignore_errors=False

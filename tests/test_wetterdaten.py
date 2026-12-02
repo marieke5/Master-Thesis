@@ -1,67 +1,31 @@
 import pandas as pd
 import pytest
 
-from lcoh_tool.wetterdaten import _open_meteo_antwort_zu_df, lade_wetter_csv
+from lcoh_tool.wetterdaten import lade_wetterdaten  # noqa: F401
 
 
-def test_open_meteo_antwort_wird_in_normiertes_format_uebersetzt():
-    antwort = {
-        "hourly": {
-            "time": ["2023-01-01T00:00", "2023-01-01T01:00"],
-            "wind_speed_10m": [4.0, 5.0],
-            "wind_speed_100m": [7.0, 8.0],
-            "temperature_2m": [3.5, 3.0],
-            "surface_pressure": [1010.0, 1011.0],
-        }
-    }
-    df = _open_meteo_antwort_zu_df(antwort)
-    assert list(df.columns) == ["wind_10m_ms", "wind_100m_ms", "temperatur_c", "druck_hpa"]
-    assert df.index[0] == pd.Timestamp("2023-01-01 00:00")
-    assert df["wind_100m_ms"].iloc[1] == pytest.approx(8.0)
+def test_alte_wetterquellen_werden_abgelehnt_und_era5_toleriert(tmp_path):
+    from pathlib import Path
 
+    from lcoh_tool.config import load_config
 
-def test_open_meteo_fehlerantwort_wirft_fehler():
-    with pytest.raises(RuntimeError, match="Limit"):
-        _open_meteo_antwort_zu_df({"error": True, "reason": "Limit exceeded"})
-
-
-def test_lade_wetter_csv_benennt_windspalte_nach_messhoehe(tmp_path):
-    pfad = tmp_path / "wetter.csv"
-    pfad.write_text(
-        "zeitstempel,windgeschwindigkeit_ms,temperatur_c,druck_hpa\n"
-        "2023-01-01 00:00:00,6.0,5.0,1000\n"
-        "2023-01-01 01:00:00,7.0,5.5,1001\n"
-    )
-    df = lade_wetter_csv(pfad, wind_messhoehe_m=120)
-    assert "wind_120m_ms" in df.columns
-    assert df["temperatur_c"].iloc[1] == pytest.approx(5.5)
-
-
-def test_lade_wetter_csv_fehlende_spalten(tmp_path):
-    pfad = tmp_path / "wetter.csv"
-    pfad.write_text("zeitstempel,windgeschwindigkeit_ms\n2023-01-01 00:00:00,6.0\n")
-    with pytest.raises(ValueError, match="fehlen Spalten"):
-        lade_wetter_csv(pfad)
-
-
-def test_open_meteo_gibt_lizenzwarnung(monkeypatch):
-    import lcoh_tool.wetterdaten as w
-    from lcoh_tool.config import WindpowerlibConfig
-
-    monkeypatch.setattr(
-        w, "lade_open_meteo", lambda *args: pd.DataFrame({"wind_100m_ms": [5.0]})
-    )
-    cfg = WindpowerlibConfig(
-        breitengrad=53.6, laengengrad=10.6, wetterquelle="open_meteo", wetter_cache_ordner=None
-    )  # rauigkeitsquelle auto -> konstant, also kein CDS-Abruf
-    with pytest.warns(UserWarning, match="nicht-kommerzielle"):
-        w.lade_wetterdaten(cfg)
+    basis = (Path(__file__).parents[1] / "config" / "standard.yaml").read_text(encoding="utf-8")
+    ok = tmp_path / "ok.yaml"
+    ok.write_text(basis, encoding="utf-8")  # enthaelt kein wetterquelle-Feld
+    assert load_config(ok).windpark.windpowerlib.anlagentyp
+    alt = tmp_path / "alt.yaml"
+    alt.write_text(basis.replace("    anlagentyp:", "    wetterquelle: era5\n    anlagentyp:"), encoding="utf-8")
+    assert load_config(alt).windpark.windpowerlib is not None
+    falsch = tmp_path / "falsch.yaml"
+    falsch.write_text(basis.replace("    anlagentyp:", "    wetterquelle: open_meteo\n    anlagentyp:"), encoding="utf-8")
+    with pytest.raises(ValueError, match="nicht mehr unterstuetzt"):
+        load_config(falsch)
 
 
 def test_standard_wetterquelle_ist_era5():
     from lcoh_tool.config import WindpowerlibConfig
 
-    assert WindpowerlibConfig(breitengrad=53.6, laengengrad=10.6).wetterquelle == "era5"
+    assert not hasattr(WindpowerlibConfig(breitengrad=53.6, laengengrad=10.6), "wetterquelle")
 
 
 ERA5_BEISPIEL_CSV = (
@@ -114,13 +78,12 @@ def _cfg_rauigkeit(**kwargs):
     return WindpowerlibConfig(breitengrad=53.6, laengengrad=10.6, jahr=2023, **kwargs)
 
 
-def test_rauigkeitsquelle_auto_folgt_der_wetterquelle():
+def test_rauigkeitsquelle_auto_ist_era5():
     from lcoh_tool.wetterdaten import rauigkeitsquelle
 
     assert rauigkeitsquelle(_cfg_rauigkeit()) == "era5"
-    assert rauigkeitsquelle(_cfg_rauigkeit(wetterquelle="open_meteo")) == "konstant"
     assert rauigkeitsquelle(_cfg_rauigkeit(rauigkeitsquelle="konstant")) == "konstant"
-    assert rauigkeitsquelle(_cfg_rauigkeit(wetterquelle="csv", rauigkeitsquelle="era5")) == "era5"
+    assert rauigkeitsquelle(_cfg_rauigkeit(rauigkeitsquelle="era5")) == "era5"
 
 
 def test_monatswerte_werden_den_stunden_zugeordnet():

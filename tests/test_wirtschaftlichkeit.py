@@ -5,7 +5,6 @@ from lcoh_tool.config import (
     BackupConfig,
     FossileReferenzConfig,
     SpeicherConfig,
-    Strompreisszenarien,
     ToolConfig,
     WaermebedarfConfig,
     WaermepumpeConfig,
@@ -42,11 +41,7 @@ def test_berechne_lcoh_ohne_rueckfallstrom():
         wirtschaft=WirtschaftConfig(
             wacc=0.0,
             abschreibungsdauer_jahre=10,
-            strompreisszenarien=Strompreisszenarien(
-                best_case_eur_pro_mwh=70,
-                realistisch_eur_pro_mwh=90,
-                worst_case_eur_pro_mwh=130,
-            ),
+            netzstrompreis_eur_pro_mwh=90,
             netzentgelt_eur_pro_mwh=40,
             capex_waermepumpe_eur=10000,
             opex_fix_eur_pro_jahr=100,
@@ -56,15 +51,13 @@ def test_berechne_lcoh_ohne_rueckfallstrom():
     ergebnis = berechne_lcoh(bilanz, config)
 
     # Kapitalkosten p.a.: 10000/10 = 1000; Betriebskosten: 100 (kein Rueckfallstrom,
-    # daher unabhaengig vom Strompreisszenario); Waermemenge: 2000 kWh = 2 MWh
-    # -> LCOH = 1100 / 2 = 550 EUR/MWh, in allen drei Szenarien gleich.
+    # daher unabhaengig vom Netzstrompreis); Waermemenge: 2000 kWh = 2 MWh
+    # -> LCOH = 1100 / 2 = 550 EUR/MWh.
     assert ergebnis.lcoh_eur_pro_mwh == pytest.approx(550.0)
-    for lcoh in ergebnis.lcoh_je_strompreisszenario_eur_pro_mwh.values():
-        assert lcoh == pytest.approx(550.0)
     assert ergebnis.lcoh_fossile_referenz_eur_pro_mwh is None
 
 
-def test_berechne_lcoh_unterscheidet_strompreisszenarien():
+def test_berechne_lcoh_nutzt_netzstrompreis():
     bilanz = pd.DataFrame(
         {
             "waermelast_kwh": [1000.0],
@@ -82,24 +75,17 @@ def test_berechne_lcoh_unterscheidet_strompreisszenarien():
         wirtschaft=WirtschaftConfig(
             wacc=0.0,
             abschreibungsdauer_jahre=10,
-            strompreisszenarien=Strompreisszenarien(
-                best_case_eur_pro_mwh=70,
-                realistisch_eur_pro_mwh=90,
-                worst_case_eur_pro_mwh=130,
-            ),
-            strompreisszenario_aktiv="worst_case",
+            netzstrompreis_eur_pro_mwh=90,
             netzentgelt_eur_pro_mwh=0,
         ),
     )
 
     ergebnis = berechne_lcoh(bilanz, config)
 
-    # 1 MWh Rueckfallstrom, kein Netzentgelt -> Betriebskosten = Strompreis selbst
-    assert ergebnis.lcoh_je_strompreisszenario_eur_pro_mwh["best_case"] == pytest.approx(70.0)
-    assert ergebnis.lcoh_je_strompreisszenario_eur_pro_mwh["realistisch"] == pytest.approx(90.0)
-    assert ergebnis.lcoh_je_strompreisszenario_eur_pro_mwh["worst_case"] == pytest.approx(130.0)
-    # aktives Szenario ist worst_case -> lcoh_eur_pro_mwh muss damit uebereinstimmen
-    assert ergebnis.lcoh_eur_pro_mwh == pytest.approx(130.0)
+    # 1 MWh Rueckfallstrom, kein Netzentgelt -> Betriebskosten = Netzstrompreis selbst
+    assert ergebnis.lcoh_eur_pro_mwh == pytest.approx(90.0)
+    config.wirtschaft.netzstrompreis_eur_pro_mwh = 130.0
+    assert berechne_lcoh(bilanz, config).lcoh_eur_pro_mwh == pytest.approx(130.0)
 
 
 def test_berechne_lcoh_mit_fossiler_referenz():
@@ -120,11 +106,7 @@ def test_berechne_lcoh_mit_fossiler_referenz():
         wirtschaft=WirtschaftConfig(
             wacc=0.0,
             abschreibungsdauer_jahre=10,
-            strompreisszenarien=Strompreisszenarien(
-                best_case_eur_pro_mwh=70,
-                realistisch_eur_pro_mwh=90,
-                worst_case_eur_pro_mwh=130,
-            ),
+            netzstrompreis_eur_pro_mwh=90,
             netzentgelt_eur_pro_mwh=40,
         ),
         fossile_referenz=FossileReferenzConfig(

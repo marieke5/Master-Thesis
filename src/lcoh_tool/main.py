@@ -28,16 +28,14 @@ def zeige_ergebnis(ergebnis: ProjektErgebnis) -> None:
     """Gibt ein ``ProjektErgebnis`` auf der Konsole aus."""
     config = ergebnis.config
     lcoh = ergebnis.lcoh
-    aktiv = config.wirtschaft.strompreisszenario_aktiv
+    w = config.wirtschaft
 
     print(f"Projekt: {config.projektname}")
     print(f"Jaehrliche Waermemenge: {lcoh.jaehrliche_waermemenge_mwh:.1f} MWh")
     print(f"Kapitalkosten p.a.: {lcoh.jahreskosten_kapital_eur:,.0f} EUR")
-    print(f"Betriebskosten p.a. ({aktiv}): {lcoh.jahreskosten_betrieb_eur:,.0f} EUR")
-    print(f"LCOH Direktanschluss ({aktiv}): {lcoh.lcoh_eur_pro_mwh:.1f} EUR/MWh")
-    print("LCOH je Strompreisszenario:")
-    for szenario, wert in lcoh.lcoh_je_strompreisszenario_eur_pro_mwh.items():
-        print(f"  - {szenario}: {wert:.1f} EUR/MWh")
+    print(f"Betriebskosten p.a.: {lcoh.jahreskosten_betrieb_eur:,.0f} EUR")
+    print(f"LCOH Direktanschluss: {lcoh.lcoh_eur_pro_mwh:.1f} EUR/MWh "
+          f"(Netzstrompreis Rueckfall {w.netzstrompreis_eur_pro_mwh:g} EUR/MWh)")
     if lcoh.lcoh_fossile_referenz_eur_pro_mwh is not None:
         print(f"LCOH fossile Referenz: {lcoh.lcoh_fossile_referenz_eur_pro_mwh:.1f} EUR/MWh")
     print(
@@ -47,25 +45,22 @@ def zeige_ergebnis(ergebnis: ProjektErgebnis) -> None:
 
     v = ergebnis.vergleich
     print("Vergleich: Direktleitung + Netzbezug (B) gegen reinen Netzbezug (A), EUR/MWh:")
-    for szenario in v.lcoh_direktleitung_eur_pro_mwh:
-        print(f"  - {szenario}: B {v.lcoh_direktleitung_eur_pro_mwh[szenario]:.1f}, "
-              f"A {v.lcoh_netzbezug_eur_pro_mwh[szenario]:.1f}, "
-              f"Vorteil Direktleitung {v.vorteil_direktleitung_eur_pro_mwh[szenario]:+.1f}, "
-              f"Break-even Leitungskosten {v.breakeven_leitungskosten_eur[szenario]:,.0f} EUR")
-    if ergebnis.config.wirtschaft.leistungspreis_eur_pro_kw_a > 0:
-        print(f"  Leistungspreis {ergebnis.config.wirtschaft.leistungspreis_eur_pro_kw_a:g} EUR/kW*a: "
+    print(f"  B {v.lcoh_direktleitung_eur_pro_mwh:.1f}, A {v.lcoh_netzbezug_eur_pro_mwh:.1f}, "
+          f"Vorteil Direktleitung {v.vorteil_direktleitung_eur_pro_mwh:+.1f}, "
+          f"Break-even Leitungskosten {v.breakeven_leitungskosten_eur:,.0f} EUR")
+    if w.leistungspreis_eur_pro_kw_a > 0:
+        print(f"  Leistungspreis {w.leistungspreis_eur_pro_kw_a:g} EUR/kW*a: "
               f"A Spitze {v.referenz.netzbezug_spitze_kw:,.0f} kW ({v.referenz.leistungspreis_kosten_eur:,.0f} EUR/a), "
               f"B Spitze {ergebnis.lcoh.netzbezug_spitze_kw:,.0f} kW ({ergebnis.lcoh.leistungspreis_kosten_eur:,.0f} EUR/a)")
     if v.lcoh_ppa_netz_eur_pro_mwh is not None:
         ppa = ergebnis.config.ppa
         print(f"PPA-Vergleich (fester PPA-Preis {ppa.preis_eur_pro_mwh:g} EUR/MWh, pay-as-consumed), EUR/MWh:")
         print("  Fall 1 = Netzbezug ohne PPA, Fall 2 = PPA ueber das Netz, Fall 3 = PPA mit Direktleitung")
-        for szenario in v.lcoh_direktleitung_eur_pro_mwh:
-            print(f"  - {szenario}: Fall 1 {v.lcoh_netzbezug_eur_pro_mwh[szenario]:.1f}, "
-                  f"Fall 2 {v.lcoh_ppa_netz_eur_pro_mwh[szenario]:.1f}, "
-                  f"Fall 3 {v.lcoh_direktleitung_eur_pro_mwh[szenario]:.1f}; "
-                  f"Direktleitung gegen Fall 2 {v.vorteil_vs_ppa_netz_eur_pro_mwh[szenario]:+.1f}, "
-                  f"Break-even Leitungskosten {v.breakeven_vs_ppa_netz_eur[szenario]:,.0f} EUR")
+        print(f"  Fall 1 {v.lcoh_netzbezug_eur_pro_mwh:.1f}, "
+              f"Fall 2 {v.lcoh_ppa_netz_eur_pro_mwh:.1f}, "
+              f"Fall 3 {v.lcoh_direktleitung_eur_pro_mwh:.1f}; "
+              f"Direktleitung gegen Fall 2 {v.vorteil_vs_ppa_netz_eur_pro_mwh:+.1f}, "
+              f"Break-even Leitungskosten {v.breakeven_vs_ppa_netz_eur:,.0f} EUR")
         print(f"  Netzspitze (kW): Fall 1 {v.referenz.netzbezug_spitze_kw:,.0f}, "
               f"Fall 2 {v.ppa_netz_spitze_kw:,.0f}, Fall 3 {ergebnis.lcoh.netzbezug_spitze_kw:,.0f}")
     befreit = ergebnis.config.regulatorik.netzentgeltbefreiung_direktanschluss
@@ -73,7 +68,7 @@ def zeige_ergebnis(ergebnis: ProjektErgebnis) -> None:
           "Netzbezug (Rueckfall) zahlt immer Netzentgelt.")
     urteil = "LOHNT SICH" if v.direktleitung_lohnt_sich else "lohnt sich NICHT"
     gegen = " gegen PPA ueber das Netz" if v.lcoh_ppa_netz_eur_pro_mwh is not None else ""
-    print(f"  => Direktleitung {urteil}{gegen} im Szenario '{v.szenario_aktiv}' "
+    print(f"  => Direktleitung {urteil}{gegen} "
           f"(angesetzte Leitungskosten {v.leitungskosten_aktuell_eur:,.0f} EUR).")
 
     k = ergebnis.kennzahlen
@@ -84,6 +79,8 @@ def zeige_ergebnis(ergebnis: ProjektErgebnis) -> None:
     print(f"  Strombedarf Waermepumpe: {k.strombedarf_wp_mwh:,.0f} MWh/a, "
           f"Spitze {k.strombedarf_wp_spitze_kw:,.0f} kW")
     print(f"  Rueckfallstrom: {k.rueckfall_mwh:,.1f} MWh/a in {k.rueckfall_stunden} Stunden")
+    if k.wp_ausfall_stunden:
+        print(f"  Waermepumpe nicht verfuegbar (Wartung/Stoerung): {k.wp_ausfall_stunden} Stunden")
     if ergebnis.config.ppa is not None:
         print(f"PPA-Betrieb: Direktleitung nutzt Windstrom, wann immer er verfuegbar ist "
               f"({k.direktleitung_stunden} h); Direktstrom {k.direktstrom_mwh:,.0f} MWh, "

@@ -4,13 +4,13 @@ Variante A (Referenz, ``berechne_netzbezug_referenz``): Der Waermeerzeuger bezie
 gesamten Strom aus dem Netz. Es gibt keine Direktleitung und keine preisgesteuerte
 Betriebsweise. Der Waermespeicher gehoert zur Waermeversorgung und ist in beiden
 Varianten gleich (gleiche Investition, kein Einfluss auf den Strombezug in A).
-Investition = Waermepumpe + Backup + Speicher + Netzanschluss; Betriebskosten = Fixkosten + Strom * (Szenariopreis + Netzentgelt +
+Investition = Waermepumpe + Backup + Speicher + Netzanschluss; Betriebskosten = Fixkosten + Strom * (Netzstrompreis + Netzentgelt +
 Abgaben) plus Leistungspreis auf die Jahreshoechstlast des Strombezugs. Die Waermepumpe wird vor dem Elektrodenkessel eingesetzt; die Leistungsgrenzen
 gelten wie im Direktleitungs-Fall.
 
 Variante B ist das Ergebnis der normalen Rechnung (``wirtschaftlichkeit.berechne_lcoh``).
 
-``berechne_vergleich`` stellt beide je Strompreisszenario gegenueber und bestimmt die
+``berechne_vergleich`` stellt beide gegenueber und bestimmt die
 **Break-even-Leitungskosten**: die Investition in die Direktleitung (``capex_anschluss_eur``),
 bei der B und A gleich teuer sind. Die LCOH ist linear in dieser Investition, daher gilt
 exakt: x = capex_anschluss + (LCOH_A - LCOH_B) * Waermemenge / Annuitaetsfaktor.
@@ -23,14 +23,13 @@ from dataclasses import dataclass
 import pandas as pd
 
 from lcoh_tool.config import ToolConfig
+from lcoh_tool.verfuegbarkeit import waermepumpe_betriebsbereit
 from lcoh_tool.wirtschaftlichkeit import LCOHErgebnis, annuitaetsfaktor
-
-SZENARIEN = ("best_case", "realistisch", "worst_case")
 
 
 @dataclass
 class NetzbezugReferenz:
-    lcoh_je_strompreisszenario_eur_pro_mwh: dict[str, float]
+    lcoh_eur_pro_mwh: float
     strombedarf_mwh: float
     jahreskosten_kapital_eur: float
     ungedeckt_mwh: float  # Waerme, die WP + Backup (Leistungsgrenzen) nicht liefern
@@ -40,31 +39,32 @@ class NetzbezugReferenz:
 
 @dataclass
 class Vergleich:
-    """Direktleitung (B) gegen reinen Netzbezug (A), je Strompreisszenario."""
+    """Direktleitung (B) gegen reinen Netzbezug (A) beim angesetzten Netzstrompreis."""
 
-    lcoh_direktleitung_eur_pro_mwh: dict[str, float]
-    lcoh_netzbezug_eur_pro_mwh: dict[str, float]
-    vorteil_direktleitung_eur_pro_mwh: dict[str, float]  # A - B; positiv = Direktleitung guenstiger
-    breakeven_leitungskosten_eur: dict[str, float]  # max. tragbare Investition Direktleitung
+    lcoh_direktleitung_eur_pro_mwh: float
+    lcoh_netzbezug_eur_pro_mwh: float
+    vorteil_direktleitung_eur_pro_mwh: float  # A - B; positiv = Direktleitung guenstiger
+    breakeven_leitungskosten_eur: float  # max. tragbare Investition Direktleitung
     leitungskosten_aktuell_eur: float
-    szenario_aktiv: str
-    direktleitung_lohnt_sich: bool  # fuer das aktive Szenario (mit PPA: gegen PPA ueber das Netz)
+    direktleitung_lohnt_sich: bool  # mit PPA: gegen PPA ueber das Netz
     referenz: NetzbezugReferenz
     # Nur mit PPA (config.ppa): Fall 2 = PPA ueber das Netz (gleicher Betrieb wie B, aber mit
     # Netzentgelt, Abgaben, Sleeving und Leistungspreis auf den PPA-Strom, ohne Leitung).
-    lcoh_ppa_netz_eur_pro_mwh: dict[str, float] | None = None
-    vorteil_vs_ppa_netz_eur_pro_mwh: dict[str, float] | None = None  # Fall 2 - Fall 3
-    breakeven_vs_ppa_netz_eur: dict[str, float] | None = None
+    lcoh_ppa_netz_eur_pro_mwh: float | None = None
+    vorteil_vs_ppa_netz_eur_pro_mwh: float | None = None  # Fall 2 - Fall 3
+    breakeven_vs_ppa_netz_eur: float | None = None
     ppa_netz_spitze_kw: float = 0.0
 
 
 def berechne_netzbezug_referenz(waermelast_kwh: pd.Series, config: ToolConfig) -> NetzbezugReferenz:
-    """LCOH der Variante A (reiner Netzbezug) fuer alle drei Strompreisszenarien."""
+    """LCOH der Variante A (reiner Netzbezug) beim angesetzten Netzstrompreis."""
     w = config.wirtschaft
     p_wp = config.waermepumpe.nennleistung_kw
     p_bk = config.backup.nennleistung_kw
 
     last = waermelast_kwh.clip(lower=0)
+    # Gleiche Wartungs-/Stoerungsstunden der Waermepumpe wie im Direktleitungs-Fall.
+    p_wp = p_wp * waermepumpe_betriebsbereit(last.index, config.waermepumpe)
     waerme_wp = last.clip(upper=p_wp)
     waerme_bk = (last - waerme_wp).clip(upper=p_bk)
     ungedeckt_kwh = float((last - waerme_wp - waerme_bk).sum())
@@ -83,12 +83,10 @@ def berechne_netzbezug_referenz(waermelast_kwh: pd.Series, config: ToolConfig) -
     )
     kapital = capex * annuitaetsfaktor(w.wacc, w.abschreibungsdauer_jahre)
 
-    lcoh = {}
-    for szenario in SZENARIEN:
-        preis = w.strompreisszenarien.preis(szenario) + w.netzentgelt_eur_pro_mwh + w.abgaben_eur_pro_mwh
-        lcoh[szenario] = (kapital + w.opex_fix_eur_pro_jahr + leistungskosten + strom_mwh * preis) / waermemenge_mwh
+    preis = w.netzstrompreis_eur_pro_mwh + w.netzentgelt_eur_pro_mwh + w.abgaben_eur_pro_mwh
+    lcoh = (kapital + w.opex_fix_eur_pro_jahr + leistungskosten + strom_mwh * preis) / waermemenge_mwh
     return NetzbezugReferenz(
-        lcoh_je_strompreisszenario_eur_pro_mwh=lcoh,
+        lcoh_eur_pro_mwh=lcoh,
         strombedarf_mwh=strom_mwh,
         jahreskosten_kapital_eur=kapital,
         ungedeckt_mwh=ungedeckt_kwh / 1000,
@@ -97,11 +95,11 @@ def berechne_netzbezug_referenz(waermelast_kwh: pd.Series, config: ToolConfig) -
     )
 
 
-def berechne_ppa_ueber_netz(bilanz: pd.DataFrame, config: ToolConfig) -> tuple[dict[str, float], float]:
+def berechne_ppa_ueber_netz(bilanz: pd.DataFrame, config: ToolConfig) -> tuple[float, float]:
     """Fall 2: PPA ueber das Netz. Gleicher Betrieb (Bilanz) wie mit Direktleitung, aber der
     PPA-Strom zahlt zusaetzlich Netzentgelt, Abgaben und Sleeving, der Leistungspreis gilt auf
     die Spitze des gesamten Strombezugs, und es gibt keine Leitungskosten.
-    Gibt die LCOH je Szenario und die Netzspitze (kW) zurueck."""
+    Gibt die LCOH und die Netzspitze (kW) zurueck."""
     w, ppa = config.wirtschaft, config.ppa
     q_mwh = float(bilanz["waermelast_kwh"].sum() / 1000)
     capex = w.capex_waermepumpe_eur + w.capex_backup_eur + w.capex_speicher_eur + w.capex_netzanschluss_eur
@@ -110,15 +108,12 @@ def berechne_ppa_ueber_netz(bilanz: pd.DataFrame, config: ToolConfig) -> tuple[d
     rueck_mwh = float(bilanz["rueckfall_kwh"].sum() / 1000)
     spitze = float((bilanz["direktanschluss_kwh"] + bilanz["rueckfall_kwh"]).max()) if len(bilanz) else 0.0
     ppa_preis = ppa.preis_eur_pro_mwh + w.netzentgelt_eur_pro_mwh + w.abgaben_eur_pro_mwh + ppa.sleeving_eur_pro_mwh
-    lcoh = {}
-    for s in SZENARIEN:
-        rueck_preis = w.strompreisszenarien.preis(s) + w.netzentgelt_eur_pro_mwh + w.abgaben_eur_pro_mwh
-        kosten = (
-            w.opex_fix_eur_pro_jahr + direkt_mwh * ppa_preis + rueck_mwh * rueck_preis
-            + spitze * w.leistungspreis_eur_pro_kw_a
-        )
-        lcoh[s] = (kapital + kosten) / q_mwh
-    return lcoh, spitze
+    rueck_preis = w.netzstrompreis_eur_pro_mwh + w.netzentgelt_eur_pro_mwh + w.abgaben_eur_pro_mwh
+    kosten = (
+        w.opex_fix_eur_pro_jahr + direkt_mwh * ppa_preis + rueck_mwh * rueck_preis
+        + spitze * w.leistungspreis_eur_pro_kw_a
+    )
+    return (kapital + kosten) / q_mwh, spitze
 
 
 def berechne_vergleich(
@@ -130,26 +125,24 @@ def berechne_vergleich(
     af = annuitaetsfaktor(w.wacc, w.abschreibungsdauer_jahre)
     q = lcoh_b.jaehrliche_waermemenge_mwh
 
-    b = dict(lcoh_b.lcoh_je_strompreisszenario_eur_pro_mwh)
-    a = dict(referenz.lcoh_je_strompreisszenario_eur_pro_mwh)
-    vorteil = {s: a[s] - b[s] for s in SZENARIEN}
-    breakeven = {s: w.capex_anschluss_eur + vorteil[s] * q / af for s in SZENARIEN}
-    aktiv = w.strompreisszenario_aktiv
+    b = lcoh_b.lcoh_eur_pro_mwh
+    a = referenz.lcoh_eur_pro_mwh
+    vorteil = a - b
+    breakeven = w.capex_anschluss_eur + vorteil * q / af
     ppa_netz = vorteil_ppa = breakeven_ppa = None
     spitze_ppa = 0.0
-    lohnt = bool(vorteil[aktiv] > 0)
+    lohnt = bool(vorteil > 0)
     if config.ppa is not None and bilanz is not None:
         ppa_netz, spitze_ppa = berechne_ppa_ueber_netz(bilanz, config)
-        vorteil_ppa = {s: ppa_netz[s] - b[s] for s in SZENARIEN}
-        breakeven_ppa = {s: w.capex_anschluss_eur + vorteil_ppa[s] * q / af for s in SZENARIEN}
-        lohnt = bool(vorteil_ppa[aktiv] > 0)
+        vorteil_ppa = ppa_netz - b
+        breakeven_ppa = w.capex_anschluss_eur + vorteil_ppa * q / af
+        lohnt = bool(vorteil_ppa > 0)
     return Vergleich(
         lcoh_direktleitung_eur_pro_mwh=b,
         lcoh_netzbezug_eur_pro_mwh=a,
         vorteil_direktleitung_eur_pro_mwh=vorteil,
         breakeven_leitungskosten_eur=breakeven,
         leitungskosten_aktuell_eur=w.capex_anschluss_eur,
-        szenario_aktiv=aktiv,
         direktleitung_lohnt_sich=lohnt,
         referenz=referenz,
         lcoh_ppa_netz_eur_pro_mwh=ppa_netz,

@@ -170,7 +170,7 @@ def test_referenzjahr_wird_auf_windpowerlib_und_lpagg_uebertragen():
     config = load_config(PARAMETER_CONFIG)
     config.windpark.windpowerlib = WindpowerlibConfig(breitengrad=53.5, laengengrad=10.6, jahr=2019)
     config.waermebedarf.lpagg = LpaggConfig(
-        gebaeude={"EFH": GebaeudetypConfig(house_type="EFH", anzahl=1)}, wetterquelle="era5"
+        gebaeude={"EFH": GebaeudetypConfig(house_type="EFH", anzahl=1)}
     )
     assert wende_referenzjahr_an(config) is config  # ohne Referenzjahr unveraendert
     config.referenzjahr = 2023

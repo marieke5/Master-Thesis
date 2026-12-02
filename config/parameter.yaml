@@ -19,10 +19,7 @@ windpark:
   #   nabenhoehe_m: 129
   #   anzahl_anlagen: 3
   #   parkwirkungsgrad: 0.9
-  #   # era5: Copernicus CDS (CDS-Account noetig, auch kommerziell nutzbar) - Standard
-  #   # open_meteo: nur fuer Demo/nicht-kommerziell (Lizenz der kostenlosen API)
-  #   # csv: eigene Wetterdatei (wetter_pfad, wind_messhoehe_m)
-  #   wetterquelle: era5
+  #   # Wetterquelle ist immer ERA5 (Copernicus CDS, CDS-Account noetig)
   #   # Rauigkeit z0: auto (= era5 bei ERA5-Wetter) | era5 | konstant
   #   rauigkeitsquelle: auto
   #   rauigkeitslaenge_m: 0.15   # Wert bei "konstant" bzw. Rueckfallwert
@@ -31,9 +28,8 @@ waermebedarf:
   # Vorrang 1: projektbezogene CSV (stundenscharf)
   waermelast_pfad: "data/waermelast_beispiel.csv"
   # Vorrang 2 (waermelast_pfad auskommentieren): Profil aus Gebaeudetypen ueber
-  # lpagg (VDI 4655 / BDEW, DWD-Testreferenzjahr). Setup: pip install -e ".[lpagg]"
+  # lpagg (VDI 4655 / BDEW, ERA5-Temperatur). Setup: pip install -e ".[lpagg]"
   # lpagg:
-  #   try_region: 4             # DWD-TRY-Region 1..15 (4 = Potsdam)
   #   jahr: 2027
   #   feiertage_bundesland: SH
   #   gebaeude:
@@ -70,11 +66,7 @@ speicher:
 wirtschaft:
   wacc: 0.05
   abschreibungsdauer_jahre: 20
-  strompreisszenario_aktiv: "realistisch"  # best_case | realistisch | worst_case
-  strompreisszenarien:
-    best_case_eur_pro_mwh: 70
-    realistisch_eur_pro_mwh: 90
-    worst_case_eur_pro_mwh: 130
+  netzstrompreis_eur_pro_mwh: 90   # Energiepreis Netzbezug (Rueckfall); Preisvarianten in der Sensitivitaetsanalyse
   netzentgelt_eur_pro_mwh: 40
   capex_waermepumpe_eur: 600000
   capex_backup_eur: 150000
