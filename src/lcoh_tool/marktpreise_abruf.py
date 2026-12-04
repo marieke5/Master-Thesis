@@ -53,6 +53,13 @@ def lade_preise_mit_cache(jahr: int, zone: str = "DE_LU", cache_ordner: str | Pa
     ziel = Path(cache_ordner) / name
     if ziel.exists():
         return load_marktpreise(ziel)
+    from lcoh_tool.wetterdaten import nur_cache
+
+    if nur_cache():
+        raise FileNotFoundError(
+            f"Keine Marktpreise im Cache: {ziel} (Servermodus ohne Live-Abruf). "
+            f"Bitte vorladen: python -m lcoh_tool.wetter_vorladen --jahre {jahr} --marktpreise"
+        )
     preise = lade_entsoe_preise(jahr, zone)
     ziel.parent.mkdir(parents=True, exist_ok=True)
     preise.to_csv(ziel)

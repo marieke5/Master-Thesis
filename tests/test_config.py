@@ -39,9 +39,27 @@ def test_load_config_uebernimmt_alte_strompreisszenarien(tmp_path):
 
 def test_waermepumpe_ausfaelle_haben_neutrale_defaults():
     wp = load_config(PARAMETER_CONFIG).waermepumpe
-    assert wp.verfuegbarkeit == 1.0 and wp.wartung_tage == 0.0
+    assert wp.verfuegbarkeit == 1.0
+
+
+def test_alte_wartungsfelder_werden_ignoriert(tmp_path):
+    text = PARAMETER_CONFIG.read_text(encoding="utf-8").replace("  jazl:", "  wartung_tage: 7\n  wartung_start: '07-01'\n  jazl:")
+    datei = tmp_path / "alt.yaml"
+    datei.write_text(text, encoding="utf-8")
+    assert load_config(datei).waermepumpe.verfuegbarkeit == 1.0
 
 
 def test_load_config_datei_fehlt():
     with pytest.raises(FileNotFoundError):
         load_config("config/existiert_nicht.yaml")
+
+
+def test_weitere_anlagen_aus_yaml(tmp_path):
+    text = PARAMETER_CONFIG.read_text(encoding="utf-8").replace(
+        "    anzahl_anlagen: 1\n",
+        "    anzahl_anlagen: 1\n    weitere_anlagen:\n      - {anlagentyp: E-82/2300, nabenhoehe_m: 108, anzahl: 2}\n",
+    )
+    datei = tmp_path / "mehrere.yaml"
+    datei.write_text(text, encoding="utf-8")
+    wl = load_config(datei).windpark.windpowerlib
+    assert [(a.anlagentyp, a.nabenhoehe_m, a.anzahl) for a in wl.weitere_anlagen] == [("E-82/2300", 108, 2)]

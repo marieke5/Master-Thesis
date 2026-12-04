@@ -16,6 +16,7 @@ import pandas as pd
 from lcoh_tool.betrieb import berechne_bilanz_preisgesteuert
 from lcoh_tool.bilanz import berechne_bilanz
 from lcoh_tool.verfuegbarkeit import wende_verfuegbarkeit_an
+from lcoh_tool.cop import cop_reihe
 from lcoh_tool.config import ToolConfig, load_config
 from lcoh_tool.erzeugungsprofil import load_erzeugungsprofil
 from lcoh_tool.waermebedarf import (
@@ -50,7 +51,8 @@ class Kennzahlen:
     direktstrom_kosten_eur: float = 0.0
     direktstrom_durchschnittspreis_eur_mwh: float = 0.0  # mengengewichtet
     deckungsluecke_mwh: float = 0.0
-    wp_ausfall_stunden: int = 0  # Stunden ohne Waermepumpe (Wartung/Stoerung)
+    wp_ausfall_stunden: int = 0  # Stunden ohne Waermepumpe (Ausfaelle)
+    cop_mittel: float = 0.0  # waermegewichteter mittlerer COP (Jahresarbeitszahl der WP)
 
 
 @dataclass
@@ -134,9 +136,12 @@ def berechne_kennzahlen(bilanz: pd.DataFrame, config: ToolConfig) -> Kennzahlen:
         extra["wp_ausfall_stunden"] = int((~bilanz["wp_betriebsbereit"]).sum())
         if extra["wp_ausfall_stunden"] > 0:
             hinweise.append(
-                f"Waermepumpe faellt in {extra['wp_ausfall_stunden']} Stunden aus (Wartung/Stoerung): "
+                f"Waermepumpe faellt in {extra['wp_ausfall_stunden']} Stunden aus: "
                 "Kessel, Speicher und Netz springen ein."
             )
+
+    if "cop" in bilanz and strombedarf.sum() > 0:
+        extra["cop_mittel"] = float(waermelast.sum() / strombedarf.sum())
 
     return Kennzahlen(
         erzeugung_mwh=float(erzeugung_mwh),
@@ -287,6 +292,7 @@ def berechne_projekt(
     erzeugung = gleiche_jahr_an(erzeugung, waermelast)
     wp = config.windpark
     erzeugung = wende_verfuegbarkeit_an(erzeugung, wp.verfuegbarkeit, wp.ausfall_dauer_h, wp.ausfall_seed)
+    cop = cop_reihe(config, waermelast.index)  # konstant oder ERA5-temperaturabhaengig
 
     if config.steuerung is not None:
         if config.ppa is not None:  # fester PPA-Preis: keine Marktpreisreihe noetig
@@ -299,11 +305,11 @@ def berechne_projekt(
             )
             marktpreis = waehle_jahr(marktpreis, config.referenzjahr, "Marktpreisreihe")
             marktpreis = gleiche_jahr_an(marktpreis, waermelast)
-        bilanz = berechne_bilanz_preisgesteuert(erzeugung, waermelast, marktpreis, config)
+        bilanz = berechne_bilanz_preisgesteuert(erzeugung, waermelast, marktpreis, config, cop)
     else:
-        bilanz = berechne_bilanz(erzeugung, waermelast, config)
+        bilanz = berechne_bilanz(erzeugung, waermelast, config, cop)
     lcoh = berechne_lcoh(bilanz, config)
-    vergleich = berechne_vergleich(lcoh, berechne_netzbezug_referenz(waermelast, config), config, bilanz)
+    vergleich = berechne_vergleich(lcoh, berechne_netzbezug_referenz(waermelast, config, cop), config, bilanz)
 
     direkt = bilanz["direktanschluss_kwh"].sum()
     gesamt = direkt + bilanz["rueckfall_kwh"].sum()

@@ -185,7 +185,6 @@ def erzeuge_waermelast_lpagg(
                 breitengrad=breite,
                 laengengrad=laenge,
                 jahr=jahr,
-                rauigkeitsquelle="konstant",  # lpagg braucht nur die Temperatur
                 wetter_cache_ordner=cfg.wetter_cache_ordner,
             )
         )

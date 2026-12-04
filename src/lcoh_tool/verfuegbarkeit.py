@@ -40,19 +40,10 @@ def wende_verfuegbarkeit_an(
 
 
 def waermepumpe_betriebsbereit(index: pd.DatetimeIndex, wp) -> pd.Series:
-    """Je Stunde 1.0 (WP kann laufen) oder 0.0 (Wartung bzw. Stoerung/Defekt).
+    """Je Stunde 1.0 (WP kann laufen) oder 0.0 (Ausfall).
 
-    ``wp`` ist die ``WaermepumpeConfig``. Wartung: ein zusammenhaengender Block von
-    ``wartung_tage`` ab ``wartung_start`` (MM-TT) im Jahr des Index. Stoerung: zufaellige
-    Bloecke gemaess ``verfuegbarkeit`` (wie bei der WEA, eigener Seed).
+    ``wp`` ist die ``WaermepumpeConfig``. Ausfaelle: zufaellige, reproduzierbare Bloecke
+    gemaess ``verfuegbarkeit`` (wie bei der WEA, eigener Seed).
     """
-    n = len(index)
-    aus = ausfallmaske(n, wp.verfuegbarkeit, wp.ausfall_dauer_h, wp.ausfall_seed)
-    if wp.wartung_tage > 0 and n > 0:
-        monat, tag = (int(x) for x in str(wp.wartung_start).split("-"))
-        start = pd.Timestamp(year=index[0].year, month=monat, day=tag)
-        if getattr(index, "tz", None) is not None:
-            start = start.tz_localize(index.tz)
-        ende = start + pd.Timedelta(hours=round(wp.wartung_tage * 24))
-        aus = aus | ((index >= start) & (index < ende))
+    aus = ausfallmaske(len(index), wp.verfuegbarkeit, wp.ausfall_dauer_h, wp.ausfall_seed)
     return pd.Series((~aus).astype(float), index=index, name="wp_betriebsbereit")

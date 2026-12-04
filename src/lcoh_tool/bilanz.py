@@ -24,6 +24,7 @@ def berechne_bilanz(
     erzeugung_kwh: pd.Series,
     waermelast_kwh: pd.Series,
     config: ToolConfig,
+    cop: pd.Series | None = None,
 ) -> pd.DataFrame:
     """Berechnet die stundenscharfe Energiebilanz fuer ein Jahr.
 
@@ -39,11 +40,11 @@ def berechne_bilanz(
     index = waermelast_kwh.index
     erzeugung = erzeugung_kwh.reindex(index).fillna(0.0)
 
-    jazl = config.waermepumpe.jazl
+    cop = cop.reindex(index) if cop is not None else pd.Series(config.waermepumpe.jazl, index=index)
     speicher_kapazitaet = config.speicher.kapazitaet_kwh
     speicherverlust = config.speicher.verlust_pro_stunde
 
-    strombedarf_wp = waermelast_kwh / jazl
+    strombedarf_wp = waermelast_kwh / cop
 
     direktanschluss = pd.Series(0.0, index=index)
     rueckfall = pd.Series(0.0, index=index)
@@ -81,6 +82,7 @@ def berechne_bilanz(
         {
             "waermelast_kwh": waermelast_kwh,
             "strombedarf_wp_kwh": strombedarf_wp,
+            "cop": cop,
             "erzeugung_kwh": erzeugung,
             "speicherstand_kwh": speicherstand,
             "direktanschluss_kwh": direktanschluss,

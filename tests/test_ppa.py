@@ -1,3 +1,4 @@
+from tests.conftest import basis_config, steuerung_config  # noqa: F401
 from pathlib import Path
 
 import pytest
@@ -5,11 +6,10 @@ import pytest
 from lcoh_tool.config import PpaConfig, load_config
 from lcoh_tool.projekt import berechne_projekt
 
-CONFIG = Path(__file__).parents[1] / "config" / "parameter_steuerung.yaml"
 
 
 def _cfg(**ppa):
-    cfg = load_config(CONFIG)
+    cfg = steuerung_config()
     cfg.wirtschaft.leistungspreis_eur_pro_kw_a = 0.0
     cfg.wirtschaft.netzentgelt_eur_pro_mwh = 40.0
     cfg.wirtschaft.abgaben_eur_pro_mwh = 0.0
@@ -52,7 +52,7 @@ def test_hinweis_bei_zu_niedrigem_ppa_preis():
 
 
 def test_ohne_ppa_bleibt_alles_wie_vorher():
-    cfg = load_config(CONFIG)
+    cfg = steuerung_config()
     assert cfg.ppa is None
     assert berechne_projekt(cfg).vergleich.lcoh_ppa_netz_eur_pro_mwh is None
 
@@ -80,9 +80,8 @@ def test_verfuegbarkeit_erzeugt_rueckfall():
 def test_waermepumpe_ausfall_kessel_und_netz_uebernehmen():
     cfg = _cfg()
     basis = berechne_projekt(cfg)
-    start = basis.bilanz.index[0]
-    cfg.waermepumpe.wartung_tage = len(basis.bilanz) / 24  # gesamter Zeitraum ohne WP
-    cfg.waermepumpe.wartung_start = f"{start.month:02d}-{start.day:02d}"
+    cfg.waermepumpe.verfuegbarkeit = 1e-9  # ein Ausfallblock ueber den gesamten Zeitraum
+    cfg.waermepumpe.ausfall_dauer_h = len(basis.bilanz)
     e = berechne_projekt(cfg)
     b = e.bilanz
     assert not b["wp_betriebsbereit"].any()

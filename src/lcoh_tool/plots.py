@@ -8,7 +8,7 @@ Erzeugt aus einem Projektlauf (preisgesteuerte Betriebsweise) drei Bilder:
   Quelle, Speicherstand und Marktpreis (mit Preisschwelle).
 
 Aufruf:
-    python -m lcoh_tool.plots --config config/parameter_jahreslauf.yaml --ausgabe plots
+    python -m lcoh_tool.plots --config config/parameter.yaml --ausgabe plots
     python -m lcoh_tool.plots --config ... --woche 2023-01-09     # Startdatum der Woche
 
 Ohne ``--woche`` wird die Woche mit der hoechsten Waermelast gezeigt. Benoetigt matplotlib.

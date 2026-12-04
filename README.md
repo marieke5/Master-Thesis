@@ -11,9 +11,9 @@ Zielgröße ist die **LCOH** (Levelized Cost of Heat, Wärmegestehungskosten).
   - **Projektbezogene CSV** (Standard, z. B. aus dem Ertragsgutachten) – die
     Erzeugung wird dann **nicht** im Tool modelliert. Auch als Datei-Upload
     (z. B. aus einer GUI) möglich.
-  - **Schnellabschätzung mit windpowerlib** (optional): Standort, Anlagentyp,
+  - **Schnellabschätzung mit windpowerlib** (optional): Standort, ein oder mehrere WEA-Typen (Block `weitere_anlagen`, alle am selben Wärmeerzeuger und Standort, Erträge werden aufsummiert), Anlagentyp,
     Nabenhöhe und Anlagenzahl genügen; Wetterdaten kommen immer aus ERA5
-    (direkt über den Copernicus CDS, auch kommerziell nutzbar). Grobe Näherung (ca. 30 km Auflösung, pauschale Parkverluste),
+    (direkt über den Copernicus CDS, auch kommerziell nutzbar). Die Rauigkeitslänge für die Höhenumrechnung des Windes ist fest auf 0,15 m gesetzt (`windpark.py`, nicht einstellbar). Grobe Näherung (ca. 30 km Auflösung, pauschale Parkverluste),
     ersetzt kein Ertragsgutachten.
 - **Input Wärmebedarf** (stundenscharf), drei Wege in dieser Priorität:
   1. **Projektbezogene CSV** (auch als Upload).
@@ -73,7 +73,7 @@ Wetter für die Lastverteilung: Die Temperatur des Wetterjahres kommt aus ERA5
 ## Preisgesteuerte Direktleitung
 
 Mit dem optionalen Block `steuerung` in der YAML-Config (Beispiel:
-`config/parameter_steuerung.yaml`) wird die Direktleitung nur bei negativen oder
+`config/parameter.yaml`) wird die Direktleitung nur bei negativen oder
 sehr niedrigen Marktpreisen genutzt (`betrieb.py`):
 
 - **Preis <= `preisschwelle_eur_pro_mwh`** (Standard 0): Direktleitung aktiv, Wärme
@@ -87,7 +87,8 @@ sehr niedrigen Marktpreisen genutzt (`betrieb.py`):
   mit Netzentgelt). Wärmepumpe vor Elektrodenkessel.
 - Direktstrom wird zum **Marktpreis der Stunde** bewertet (Opportunitätskosten;
   negativer Preis = Erlös). Alternativ `direktstrom_bepreisung: fest`.
-- Marktpreise: eigene CSV (`zeitstempel`, `preis_eur_mwh`, stündlich, z. B. SMARD),
+- Marktpreise: in der Maske nur über ENTSO-E (Abschnitt „Marktpreise (ENTSO-E)“), kein Upload. In der
+  Kommandozeilen-Bibliothek ist eine eigene CSV (`zeitstempel`, `preis_eur_mwh`) weiterhin möglich;
   Jahr wird wie bei den Profilen auf das Jahr der Wärmelast gelegt.
   `data/marktpreise_beispiel_jahr.csv` ist ein **synthetischer Platzhalter**
   (nicht korreliert mit dem Wind), `marktpreise_beispiel.csv` hat 48 Stunden.
@@ -142,8 +143,8 @@ pip install -e ".[alle]"           # alles inklusive pytest
 ```
 
 lpagg liegt nicht auf PyPI und wird aus dem GitHub-Archiv installiert. Die
-Konfiguration der einzelnen Quellen ist in `config/parameter.yaml` als
-auskommentierte Beispiele beschrieben.
+Konfiguration aller Quellen steht in der einen Datei `config/parameter.yaml`
+(Einträge nicht benötigter Quellen einfach entfernen).
 
 ## Ausführen
 
@@ -171,7 +172,7 @@ gespeichert. Ist die Datei da, braucht der Lauf weder Token noch Internet.
 
 ### Mehrjahresvergleich
 
-`python -m lcoh_tool.mehrjahre --config config/parameter_jahreslauf.yaml --von 2016 --bis 2025 --ausgabe data/mehrjahre.csv`
+`python -m lcoh_tool.mehrjahre --config config/parameter.yaml --von 2016 --bis 2025 --ausgabe data/mehrjahre.csv`
 rechnet jedes Referenzjahr einzeln (Wind, Temperatur, ENTSO-E-Preise des Jahres) und zeigt
 LCOH, Vorteil der Direktleitung und Break-even je Jahr sowie Mittel/Min/Max. Neue Jahre
 laden ERA5 und ENTSO-E nach (einige Minuten je Jahr), danach kommt alles aus dem Cache.
@@ -197,7 +198,7 @@ Netzbezug lohnt.
 
 ### Plots zum Betrieb
 
-`python -m lcoh_tool.plots --config config/parameter_jahreslauf.yaml --ausgabe plots`
+`python -m lcoh_tool.plots --config config/parameter.yaml --ausgabe plots`
 schreibt `betrieb_jahr.png` (Monatssummen: Windstrom, Strombedarf von Waermepumpe und
 Elektrodenkessel aus Direktleitung bzw. Netz) und `betrieb_woche.png` (eine Woche stuendlich:
 Windleistung, Strombezug je Erzeuger und Quelle, Speicherstand, Marktpreis mit Preisschwelle)
@@ -231,35 +232,56 @@ Netzspitze (Leistungspreis) und kann diesen Fall verteuern.
   keine Verfuegbarkeit enthaelt. Erst durch Ausfaelle entsteht Netzbezug mit Direktleitung; ein Speicher
   ueberbrueckt kurze Ausfaelle.
 
-### Waermepumpe: Wartung und Stoerung
+### Waermepumpe: Ausfaelle und COP
 
-* `waermepumpe.verfuegbarkeit` (0..1), `ausfall_dauer_h`, `ausfall_seed`: Stoerung/Defekt als zufaellige,
-  reproduzierbare Bloecke, in denen die WP keine Leistung hat.
-* `waermepumpe.wartung_tage`, `wartung_start` ("MM-TT", Standard 01.07.): geplanter Stillstand als ein Block.
+* `waermepumpe.verfuegbarkeit` (0..1), `ausfall_dauer_h`, `ausfall_seed`: Ausfaelle als zufaellige,
+  reproduzierbare Bloecke, in denen die WP keine Leistung hat (eine getrennte Wartungsangabe gibt es nicht).
+* `waermepumpe.cop_modus`: `konstant` (COP = `jazl`) oder `temperaturabhaengig`: COP je Stunde nach
+  `COP = guetegrad * (T_vorlauf + 273,15) / (T_vorlauf - T_aussen)`, begrenzt auf `cop_min`..`cop_max`.
+  Die Aussentemperatur kommt aus ERA5 (2 m Lufttemperatur, Referenzjahr) am WP-Standort
+  (`waermepumpe.breitengrad/laengengrad`, sonst Windpark). Kennzahl: wärmegewichteter mittlerer COP.
 * In Ausfallstunden springen Elektrodenkessel, Speicher und Netz ein; die Referenz "Netzbezug ohne PPA"
   nutzt dieselben Ausfallstunden. Kennzahl: `wp_ausfall_stunden`.
 
-### Netzstrompreis und Sensitivitaetsanalyse
+### Netzstrompreis
 
-Die drei Strompreisszenarien (best/realistisch/worst) entfallen im Hauptlauf. Es gilt ein Wert
-(`wirtschaft.netzstrompreis_eur_pro_mwh`). Preisvarianten rechnet die Sensitivitaetsanalyse:
-`python -m lcoh_tool.variation --config ... --speicher 5000 --schwellen 0 --netzstrompreise 70 90 130`
-bzw. in der Streamlit-Oberflaeche das Feld "Weitere Netzstrompreise fuer Sensitivitaet" neben dem Netzstrompreis (leer = keine Sensitivitaet).
+Es gilt ein fester Wert (`wirtschaft.netzstrompreis_eur_pro_mwh`), in der Maske im Tab Strombezug.
+Die drei Strompreisszenarien (best/realistisch/worst) und die Preis-Sensitivitaet sind entfallen.
 Alte Configs mit `strompreisszenarien` werden weiter gelesen (der aktive Wert wird uebernommen).
 
 ### Streamlit-Oberflaeche
 
 Start: `pip install -e ".[gui]"` (und bei Bedarf `.[wind]`, `.[lpagg]`), dann `streamlit run app.py`.
 
-* **Zwei Seiten:** *Eingabe* (alle Parameter) und *Ergebnis* (Kennzahlen, Fallvergleich, Sensitivitaet,
-  Zeitreihen, CSV-Download). "Berechnen" wechselt automatisch auf die Ergebnisseite.
-* **Eine Config:** Grundlage ist `config/standard.yaml` (vollstaendig, Platzhalterwerte); es gibt keine Config-Auswahl.
-* **Karte (Tab Standort):** Windpark und Waermenetz als Marker; die Pins lassen sich per Drag and Drop verschieben, ein Klick setzt den gewaehlten Standort,
-  Breiten-/Laengengrad sind zusaetzlich als Zahlenfelder editierbar. Angezeigt wird die Luftlinie.
+* **Zwei Seiten:** *Eingabe* (alle Parameter) und *Ergebnis* (Kennzahlen, Fallvergleich,
+  Zeitreihen, CSV-Download). "Berechnen" (Tab Strombezug, ganz unten) wechselt automatisch auf die Ergebnisseite.
+* **Eine Config:** Grundlage ist `config/parameter.yaml` (vollstaendig, Platzhalterwerte); es gibt keine Config-Auswahl.
+* **Karte (Tab Standort):** Windpark und Waermenetz als Marker; die Pins lassen sich per Drag and Drop verschieben (der Kartenausschnitt bleibt dabei gleich); alternativ die Koordinaten eingeben. Ein Klick auf die Karte setzt nichts mehr.
+  Angezeigt wird die Luftlinie.
   Der Windpark-Standort steuert das ERA5-Wetter fuer windpowerlib, der Waermenetz-Standort die ERA5-Temperatur
   fuer lpagg.
+* **Uploads:** CSV-Wind- und Waermelast brauchen einen Upload; ohne Upload erscheint eine Fehlermeldung, es wird kein Beispielprofil verwendet.
 * **Wetterquelle:** fest ERA5 (Wind und Waermelast-Temperatur), in der Maske nicht aenderbar.
 * **WEA-Auswahl:** Mit Quelle windpowerlib waehlt man den Anlagentyp aus der windpowerlib-Datenbank
   (`wea_katalog.py`); Nennleistung, Rotordurchmesser und die angebotenen Nabenhoehen erscheinen automatisch.
 * **lpagg-Gebaeude:** Bei der Waermelast-Quelle lpagg pflegt man die Gebaeude in einer Tabelle
   (Typ, Anzahl, Heizwaerme je Gebaeude, Personen, Wohneinheiten, sigma) plus Wetterquelle, Kalenderjahr, Bundesland.
+
+### Gemeinsamer Server: Daten vorladen (Cache)
+
+Auf einem gemeinsamen Server sollen die Nutzer weder einen CDS-Account noch einen ENTSO-E-Token brauchen.
+Die Daten werden einmal vorgeladen und liegen dann im Ordner `data/`:
+
+```powershell
+pip install -e ".[era5]"
+python -m lcoh_tool.wetter_vorladen --jahre 2023 --gebiet nord          # Test: SH, MV, NI
+python -m lcoh_tool.wetter_vorladen --jahre 2023 --gebiet deutschland --marktpreise
+```
+
+- ERA5 wird je Monat und nacheinander als Gebiet geladen (`data/wetter_raster/era5_raster_<jahr>.nc`, ca. 0,25°-Raster).
+  Ein Abbruch ist unkritisch, fertige Monate werden uebersprungen. Die Dauer haengt von der CDS-Warteschlange ab.
+- Das Tool nimmt fuer jeden Standort den naechsten Gitterpunkt aus dem Raster (Standorte in derselben 0,25°-Zelle teilen sich die Daten).
+- Reihenfolge beim Rechnen: Punkt-Cache (CSV) → Raster → Live-Abruf.
+- Servermodus ohne Live-Abrufe: Umgebungsvariable `LCOH_NUR_CACHE=1`. Fehlen Daten, erscheint eine klare Meldung.
+- Marktpreise: `--marktpreise` laedt ENTSO-E nach `data/marktpreise_<jahr>.csv` (einmal Token in `ENTSOE_API_KEY`).
+- Lizenzbedingungen von ERA5 und ENTSO-E fuer die gemeinsame Nutzung bitte pruefen; die Cache-Dateien gehoeren nicht ins Git.

@@ -16,3 +16,28 @@ def marktpreise_ohne_entsoe(monkeypatch):
     lade = lambda config: load_marktpreise(BEISPIEL)
     monkeypatch.setattr(projekt, "lade_marktpreisreihe", lade)
     monkeypatch.setattr(variation, "lade_marktpreisreihe", lade)
+
+
+PARAMETER = Path(__file__).parents[1] / "config" / "parameter.yaml"
+
+
+def basis_config():
+    """Beispielprojekt ohne PPA und ohne preisgesteuerte Betriebsweise (48-h-Beispieldaten)."""
+    from lcoh_tool.config import load_config
+
+    cfg = load_config(PARAMETER)
+    cfg.ppa = None
+    cfg.steuerung = None
+    cfg.windpark.verfuegbarkeit = 1.0
+    cfg.referenzjahr = None
+    cfg.speicher.max_ladeleistung_kw = None
+    return cfg
+
+
+def steuerung_config():
+    """Beispielprojekt mit preisgesteuerter Direktleitung (ohne PPA)."""
+    from lcoh_tool.config import SteuerungConfig, load_config
+
+    cfg = basis_config()
+    cfg.steuerung = load_config(PARAMETER).steuerung or SteuerungConfig()
+    return cfg

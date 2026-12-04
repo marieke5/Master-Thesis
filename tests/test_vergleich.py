@@ -1,3 +1,4 @@
+from tests.conftest import basis_config, steuerung_config  # noqa: F401
 from pathlib import Path
 
 import pandas as pd
@@ -9,11 +10,10 @@ from lcoh_tool.vergleich import berechne_netzbezug_referenz
 from lcoh_tool.wirtschaftlichkeit import annuitaetsfaktor
 
 ROOT = Path(__file__).parents[1]
-STEUERUNG = ROOT / "config" / "parameter_steuerung.yaml"
 
 
 def _config():
-    config = load_config(STEUERUNG)
+    config = steuerung_config()
     w = config.wirtschaft
     w.wacc, w.abschreibungsdauer_jahre = 0.0, 10
     w.capex_waermepumpe_eur, w.capex_backup_eur, w.capex_netzanschluss_eur = 1000, 500, 0
@@ -45,7 +45,7 @@ def test_backup_uebernimmt_ueber_waermepumpenleistung():
 
 
 def test_breakeven_macht_beide_varianten_gleich_teuer():
-    config = load_config(STEUERUNG)
+    config = steuerung_config()
     ergebnis = berechne_projekt(config)
     v = ergebnis.vergleich
     config.wirtschaft.capex_anschluss_eur = v.breakeven_leitungskosten_eur
@@ -54,12 +54,12 @@ def test_breakeven_macht_beide_varianten_gleich_teuer():
 
 
 def test_vorteil_und_urteil_sind_konsistent():
-    v = berechne_projekt(STEUERUNG).vergleich
+    v = berechne_projekt(steuerung_config()).vergleich
     assert v.direktleitung_lohnt_sich == (v.vorteil_direktleitung_eur_pro_mwh > 0)
 
 
 def test_abgaben_und_netzanschluss_wirken_auf_direktleitungsfall():
-    config = load_config(STEUERUNG)
+    config = steuerung_config()
     basis = berechne_projekt(config).lcoh.lcoh_eur_pro_mwh
     config.wirtschaft.capex_netzanschluss_eur = 100_000
     mit_anschluss = berechne_projekt(config).lcoh.lcoh_eur_pro_mwh
@@ -79,7 +79,7 @@ def test_speicher_investition_zaehlt_in_beiden_varianten_gleich():
 
 
 def test_speicherkosten_aendern_den_vorteil_der_direktleitung_nicht():
-    config = load_config(STEUERUNG)
+    config = steuerung_config()
     config.wirtschaft.capex_speicher_eur = 0
     a = berechne_projekt(config).vergleich.vorteil_direktleitung_eur_pro_mwh
     config.wirtschaft.capex_speicher_eur = 300_000
@@ -97,7 +97,7 @@ def test_leistungspreis_auf_jahreshoechstlast_in_variante_a():
 
 
 def test_leistungspreis_variante_b_nutzt_hoechsten_rueckfall():
-    config = load_config(STEUERUNG)
+    config = steuerung_config()
     ohne = berechne_projekt(config)
     config.wirtschaft.leistungspreis_eur_pro_kw_a = 50.0
     mit = berechne_projekt(config)

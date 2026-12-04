@@ -7,15 +7,6 @@ Alle Quellen liefern dasselbe flache Format (stuendlich, UTC, Index
   (z. B. ``wind_10m_ms``, ``wind_100m_ms``)
 - ``temperatur_c``: Lufttemperatur in 2 m Hoehe in Grad Celsius
 - ``druck_hpa``: Luftdruck an der Oberflaeche in hPa
-- ``rauigkeit_m`` (optional): Rauigkeitslaenge z0 in m, nur bei
-  ``rauigkeitsquelle`` "era5" (ERA5 ``forecast_surface_roughness``)
-
-Rauigkeit aus ERA5: Der Punkt-Zeitreihen-Datensatz
-(``reanalysis-era5-single-levels-timeseries``) enthaelt keine Rauigkeit. Sie wird
-deshalb separat aus ``reanalysis-era5-single-levels-monthly-means`` geholt
-(12 Monatsmittel des Wetterjahres, naechster Gitterpunkt, ca. 0,25 Grad bzw.
-~30 km Zellmittel) und jeder Stunde des Monats zugeordnet. Das Zellmittel bildet
-keine lokalen Hindernisse (Wald, Knicks) direkt an der Anlage ab.
 
 Quelle ist immer ERA5: direkter Abruf aus dem Copernicus Climate Data Store (CDS) per
 ``cdsapi``. Braucht einen CDS-Account mit API-Key (``~/.cdsapirc``), akzeptierte
@@ -28,7 +19,6 @@ Rechnungen reproduzierbar sind und nicht bei jedem Lauf neu geladen wird.
 
 from __future__ import annotations
 
-import warnings
 from pathlib import Path
 
 import numpy as np
@@ -36,65 +26,82 @@ import pandas as pd
 
 from lcoh_tool.config import WindpowerlibConfig
 
-RAUIGKEIT_SPALTE = "rauigkeit_m"
+
+GITTER_GRAD = 0.25  # ERA5-Rasterweite: Standorte in derselben Zelle teilen sich Daten und Cache
+
+
+def _gitterpunkt(wert: float) -> float:
+    return round(wert / GITTER_GRAD) * GITTER_GRAD
+
+
+def nur_cache() -> bool:
+    """Servermodus: ``LCOH_NUR_CACHE=1`` verbietet Live-Abrufe (CDS, ENTSO-E)."""
+    import os
+
+    return os.environ.get("LCOH_NUR_CACHE", "").strip().lower() in ("1", "true", "ja", "yes")
 
 
 def lade_wetterdaten(cfg: WindpowerlibConfig) -> pd.DataFrame:
-    """Liefert die ERA5-Wetterdaten fuer ``cfg`` (mit Cache)."""
+    """Liefert die ERA5-Wetterdaten fuer ``cfg``.
+
+    Reihenfolge: (1) Punkt-Cache (CSV), (2) ERA5-Raster (``wetter_vorladen``), (3) Live-Abruf aus dem CDS,
+    ausser im Servermodus (``LCOH_NUR_CACHE``). Standorte werden auf den ERA5-Gitterpunkt gerundet.
+    """
+    breite, laenge = _gitterpunkt(cfg.breitengrad), _gitterpunkt(cfg.laengengrad)
+    for cache_datei in (_cache_datei(cfg), _cache_datei(cfg, exakt=True)):  # zweiter: aelteres Namensschema
+        if cache_datei is not None and cache_datei.exists():
+            return _lese_normiert(cache_datei)
+
+    if cfg.wetter_cache_ordner:
+        from lcoh_tool.wetter_raster import lese_punkt, raster_datei
+
+        raster = raster_datei(Path(cfg.wetter_cache_ordner).parent / "wetter_raster", cfg.jahr)
+        if raster.exists():
+            roh = lese_punkt(raster, breite, laenge)
+            if roh is not None:
+                return _era5_df_zu_wetter(roh.reset_index())
+
+    if nur_cache():
+        raise FileNotFoundError(
+            f"Keine Wetterdaten im Cache fuer {breite:g}/{laenge:g}, Jahr {cfg.jahr} (Servermodus ohne Live-Abruf). "
+            f"Bitte vorladen: python -m lcoh_tool.wetter_vorladen --jahre {cfg.jahr} --gebiet deutschland"
+        )
+
+    wetter = lade_era5(breite, laenge, cfg.jahr)
     cache_datei = _cache_datei(cfg)
-    if cache_datei is not None and cache_datei.exists():
-        wetter = _lese_normiert(cache_datei)
-        # Aeltere Caches ohne Rauigkeit: einmal nachladen und Cache ergaenzen.
-        if rauigkeitsquelle(cfg) == "era5" and RAUIGKEIT_SPALTE not in wetter.columns:
-            wetter = _ergaenze_rauigkeit(wetter, cfg)
-            wetter.to_csv(cache_datei, index_label="zeitstempel")
-        return wetter
-
-    wetter = lade_era5(cfg.breitengrad, cfg.laengengrad, cfg.jahr)
-    if rauigkeitsquelle(cfg) == "era5":
-        wetter = _ergaenze_rauigkeit(wetter, cfg)
-
     if cache_datei is not None:
         cache_datei.parent.mkdir(parents=True, exist_ok=True)
-        wetter.to_csv(cache_datei, index_label="zeitstempel")
+        tmp = cache_datei.with_suffix(".tmp")
+        wetter.to_csv(tmp, index_label="zeitstempel")
+        tmp.replace(cache_datei)  # atomar: kein halb geschriebener Cache
     return wetter
 
 
-def rauigkeitsquelle(cfg: WindpowerlibConfig) -> str:
-    """Loest ``rauigkeitsquelle: auto`` auf: ERA5-z0 (Wetter ist immer ERA5)."""
-    return "era5" if cfg.rauigkeitsquelle == "auto" else cfg.rauigkeitsquelle
+CDS_WARTEZEITEN_S = (30, 60, 120, 240)  # Wartezeiten vor erneutem Versuch bei voller CDS-Warteschlange
 
 
-def _ergaenze_rauigkeit(wetter: pd.DataFrame, cfg: WindpowerlibConfig) -> pd.DataFrame:
-    """Haengt die ERA5-Rauigkeitslaenge (Monatsmittel) als Stundenspalte an."""
-    monatswerte = lade_era5_rauigkeit(cfg.breitengrad, cfg.laengengrad, cfg.jahr)
-    wetter = wetter.copy()
-    wetter[RAUIGKEIT_SPALTE] = monatswerte_auf_stunden(
-        monatswerte, wetter.index, rueckfallwert=cfg.rauigkeitslaenge_m
-    )
-    return wetter
+def _cds_abruf(client, datensatz: str, anfrage: dict, ziel: str, wartezeiten: tuple = CDS_WARTEZEITEN_S, melde=None) -> None:
+    """Holt einen CDS-Datensatz nacheinander. Bei voller Warteschlange ("Maximum number queued
+    requests") wird mit steigender Wartezeit wiederholt, danach mit klarer Meldung abgebrochen."""
+    import time
 
-
-def monatswerte_auf_stunden(
-    monatswerte: pd.Series, index: pd.DatetimeIndex, rueckfallwert: float
-) -> np.ndarray:
-    """Ordnet jeder Stunde den z0-Wert ihres Monats zu.
-
-    Fehlende oder nicht plausible Monatswerte (NaN, <= 0) werden durch
-    ``rueckfallwert`` ersetzt, mit Warnung.
-    """
-    werte = pd.Series(monatswerte, dtype=float)
-    ungueltig = werte.isna() | (werte <= 0)
-    if ungueltig.any() or len(werte) < 12:
-        warnings.warn(
-            "ERA5-Rauigkeit unvollstaendig oder nicht plausibel; fehlende Monate "
-            f"werden mit {rueckfallwert} m gefuellt.",
-            UserWarning,
-            stacklevel=2,
-        )
-    werte = werte.where(~ungueltig)
-    z0 = pd.Series(pd.DatetimeIndex(index).month, index=index).map(werte)
-    return z0.fillna(rueckfallwert).to_numpy(dtype=float)
+    for versuch in range(len(wartezeiten) + 1):
+        try:
+            client.retrieve(datensatz, anfrage).download(ziel)
+            return
+        except Exception as fehler:  # noqa: BLE001 - cdsapi wirft requests.HTTPError u. a.
+            voll = "queued requests" in str(fehler) or "Maximum number" in str(fehler)
+            if not voll:
+                raise
+            if versuch == len(wartezeiten):
+                raise RuntimeError(
+                    "Die CDS-Warteschlange ist voll: Es stehen noch eigene Anfragen offen. Offene/alte Anfragen "
+                    "unter https://cds.climate.copernicus.eu/requests loeschen oder warten, bis sie fertig sind, "
+                    "dann erneut berechnen (bereits geladene Daten liegen im Cache)."
+                ) from fehler
+            if melde:
+                melde(f"CDS-Warteschlange voll, neuer Versuch in {wartezeiten[versuch]} s ({versuch + 1}/{len(wartezeiten)})")
+            time.sleep(wartezeiten[versuch])
 
 
 def lade_era5(breitengrad: float, laengengrad: float, jahr: int) -> pd.DataFrame:
@@ -130,9 +137,7 @@ def lade_era5(breitengrad: float, laengengrad: float, jahr: int) -> pd.DataFrame
     }
     with tempfile.TemporaryDirectory() as ordner:
         ziel = Path(ordner) / "era5_antwort"
-        cdsapi.Client().retrieve(
-            "reanalysis-era5-single-levels-timeseries", anfrage
-        ).download(str(ziel))
+        _cds_abruf(cdsapi.Client(), "reanalysis-era5-single-levels-timeseries", anfrage, str(ziel))
         return _era5_antwort_zu_df(ziel)
 
 
@@ -154,7 +159,11 @@ def _era5_antwort_zu_df(datei: Path) -> pd.DataFrame:
 
 def _era5_csv_zu_df(pfad: Path) -> pd.DataFrame:
     """Uebersetzt die ERA5-CSV ins normierte Wetterformat (UTC, m/s, Grad C, hPa)."""
-    df = pd.read_csv(pfad, parse_dates=["valid_time"])
+    return _era5_df_zu_wetter(pd.read_csv(pfad, parse_dates=["valid_time"]))
+
+
+def _era5_df_zu_wetter(df: pd.DataFrame) -> pd.DataFrame:
+    """Rohspalten (valid_time, u100, v100, u10, v10, t2m, sp) ins normierte Wetterformat."""
     fehlende = {"valid_time", "u100", "v100", "u10", "v10", "t2m", "sp"} - set(df.columns)
     if fehlende:
         raise ValueError(f"ERA5-CSV fehlen Spalten: {sorted(fehlende)}")
@@ -169,93 +178,11 @@ def _era5_csv_zu_df(pfad: Path) -> pd.DataFrame:
     )
 
 
-def lade_era5_rauigkeit(breitengrad: float, laengengrad: float, jahr: int) -> pd.Series:
-    """Holt die ERA5-Rauigkeitslaenge (Monatsmittel des Jahres) am naechsten Gitterpunkt.
-
-    Datensatz ``reanalysis-era5-single-levels-monthly-means``, Variable
-    ``forecast_surface_roughness`` (fsr, in m). Rueckgabe: Series mit Index
-    Monat 1..12. Braucht ``cdsapi`` und ``xarray`` (Extra ``era5``).
-    """
-    try:
-        import cdsapi
-    except ImportError as fehler:  # pragma: no cover
-        raise ImportError(
-            "Fuer die ERA5-Rauigkeit wird cdsapi benoetigt: "
-            'pip install -e ".[era5]" (oder rauigkeitsquelle: konstant)'
-        ) from fehler
-
-    import tempfile
-
-    anfrage = {
-        "product_type": ["monthly_averaged_reanalysis"],
-        "variable": ["forecast_surface_roughness"],
-        "year": [str(jahr)],
-        "month": [f"{m:02d}" for m in range(1, 13)],
-        "time": ["00:00"],
-        # kleines Gebiet um den Standort (N, W, S, E); der naechste Punkt wird gewaehlt
-        "area": [
-            breitengrad + 0.25,
-            laengengrad - 0.25,
-            breitengrad - 0.25,
-            laengengrad + 0.25,
-        ],
-        "data_format": "netcdf",
-        "download_format": "unarchived",
-    }
-    with tempfile.TemporaryDirectory() as ordner:
-        ziel = Path(ordner) / "era5_rauigkeit"
-        cdsapi.Client().retrieve(
-            "reanalysis-era5-single-levels-monthly-means", anfrage
-        ).download(str(ziel))
-        return _era5_rauigkeit_zu_monatswerten(ziel, breitengrad, laengengrad)
-
-
-def _era5_rauigkeit_zu_monatswerten(
-    datei: Path, breitengrad: float, laengengrad: float
-) -> pd.Series:
-    """Liest die netCDF-Antwort (ggf. im ZIP) und liefert z0 je Monat (1..12)."""
-    import tempfile
-    import zipfile
-
-    if zipfile.is_zipfile(datei):
-        with zipfile.ZipFile(datei) as archiv:
-            nc_namen = [n for n in archiv.namelist() if n.lower().endswith(".nc")]
-            if not nc_namen:
-                raise ValueError(f"ERA5-ZIP enthaelt keine netCDF-Datei: {archiv.namelist()}")
-            with tempfile.TemporaryDirectory() as ordner:
-                archiv.extract(nc_namen[0], ordner)
-                return _era5_rauigkeit_zu_monatswerten(
-                    Path(ordner) / nc_namen[0], breitengrad, laengengrad
-                )
-
-    try:
-        import xarray as xr
-    except ImportError as fehler:  # pragma: no cover
-        raise ImportError(
-            'Fuer die ERA5-Rauigkeit wird xarray benoetigt: pip install -e ".[era5]"'
-        ) from fehler
-
-    with xr.open_dataset(datei) as ds:
-        if "fsr" not in ds:
-            raise ValueError(f"ERA5-Antwort enthaelt keine Variable 'fsr': {list(ds.data_vars)}")
-        punkt = ds["fsr"].sel(latitude=breitengrad, longitude=laengengrad, method="nearest")
-        zeit = "valid_time" if "valid_time" in punkt.dims else "time"
-        werte = punkt.to_series()
-        if werte.index.nlevels > 1:  # z. B. zusaetzliche Dimension expver/number
-            werte = werte.groupby(level=zeit).mean()
-    monate = pd.DatetimeIndex(werte.index).month
-    return pd.Series(werte.to_numpy(dtype=float), index=monate, name="rauigkeit_m").groupby(
-        level=0
-    ).mean()
-
-
-def _cache_datei(cfg: WindpowerlibConfig) -> Path | None:
+def _cache_datei(cfg: WindpowerlibConfig, exakt: bool = False) -> Path | None:
     if not cfg.wetter_cache_ordner:
         return None
-    name = (
-        f"era5_{cfg.breitengrad:.3f}_{cfg.laengengrad:.3f}_{cfg.jahr}.csv"
-    )
-    return Path(cfg.wetter_cache_ordner) / name
+    breite, laenge = (cfg.breitengrad, cfg.laengengrad) if exakt else (_gitterpunkt(cfg.breitengrad), _gitterpunkt(cfg.laengengrad))
+    return Path(cfg.wetter_cache_ordner) / f"era5_{breite:.3f}_{laenge:.3f}_{cfg.jahr}.csv"
 
 
 def _lese_normiert(pfad: Path) -> pd.DataFrame:

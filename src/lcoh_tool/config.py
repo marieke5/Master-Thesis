@@ -19,6 +19,15 @@ BackupTyp = Literal["elektrodenkessel"]  # gaskessel: fuer eine spaetere Version
 
 
 @dataclass
+class WeaConfig:
+    """Ein weiterer WEA-Typ im Windpark (``anzahl`` gleiche Anlagen)."""
+
+    anlagentyp: str
+    nabenhoehe_m: float = 129.0
+    anzahl: int = 1
+
+
+@dataclass
 class WindpowerlibConfig:
     """Parameter fuer die Schnellabschaetzung des Erzeugungsprofils mit
     windpowerlib (siehe ``windpark.py``). Ersetzt kein Ertragsgutachten."""
@@ -29,9 +38,9 @@ class WindpowerlibConfig:
     anlagentyp: str = "E-141/4200"  # Name aus der windpowerlib-Anlagendatenbank
     nabenhoehe_m: float = 129.0
     anzahl_anlagen: int = 1
+    # Weitere WEA-Typen am selben Waermeerzeuger (gleicher Standort/Wetter); die Felder oben sind die erste WEA.
+    weitere_anlagen: list[WeaConfig] = field(default_factory=list)
     parkwirkungsgrad: float = 0.9  # pauschale Abschattungs-/Parkverluste (0..1)
-    rauigkeitslaenge_m: float = 0.15
-    rauigkeitsquelle: Literal["auto", "konstant", "era5"] = "auto"
     # Wetterquelle ist immer ERA5 (Copernicus CDS, Lizenz erlaubt auch kommerzielle Nutzung).
     wetter_cache_ordner: Optional[str] = "data/wetter_cache"
 
@@ -115,8 +124,17 @@ class WaermebedarfConfig:
 
 @dataclass
 class WaermepumpeConfig:
-    jazl: float  # Jahresarbeitszahl (COP im Jahresmittel)
+    jazl: float  # Jahresarbeitszahl (konstanter COP, wenn cop_modus "konstant")
     nennleistung_kw: float
+    # COP-Modell (siehe ``cop.py``): "konstant" (= jazl) oder "temperaturabhaengig": Carnot-Modell mit
+    # Guetegrad und ERA5-Lufttemperatur (Waermequelle Aussenluft) am Standort der Waermepumpe.
+    cop_modus: str = "konstant"
+    vorlauftemperatur_c: float = 70.0
+    guetegrad: float = 0.5
+    cop_min: float = 1.5
+    cop_max: float = 6.0
+    breitengrad: Optional[float] = None  # Standort fuer die ERA5-Temperatur; sonst Windpark-Standort
+    laengengrad: Optional[float] = None
     # Ausfaelle der Waermepumpe (siehe ``verfuegbarkeit.py``): Waehrend eines Ausfalls hat sie
     # keine Leistung; Elektrodenkessel, Speicher und Netz muessen die Waerme liefern.
     # Stoerung/Defekt: Anteil der Jahresstunden, in dem die WP laeuft (1.0 = keine Ausfaelle),
@@ -124,10 +142,6 @@ class WaermepumpeConfig:
     verfuegbarkeit: float = 1.0
     ausfall_dauer_h: int = 72
     ausfall_seed: int = 7
-    # Geplante Wartung: ein zusammenhaengender Block von ``wartung_tage`` Tagen ab ``wartung_start``
-    # ("MM-TT", Standard 1. Juli, also in der Heizpause). 0 = keine Wartung.
-    wartung_tage: float = 0.0
-    wartung_start: str = "07-01"
 
 
 @dataclass
@@ -283,9 +297,9 @@ def load_config(pfad: str | Path) -> ToolConfig:
 
     windpark_rohdaten = dict(rohdaten["windpark"])
     if windpark_rohdaten.get("windpowerlib") is not None:
-        windpark_rohdaten["windpowerlib"] = WindpowerlibConfig(
-            **_ohne_wetterquelle(windpark_rohdaten["windpowerlib"], ("wetter_pfad", "wind_messhoehe_m"))
-        )
+        wl_rohdaten = _ohne_wetterquelle(windpark_rohdaten["windpowerlib"], ("wetter_pfad", "wind_messhoehe_m", "rauigkeitsquelle", "rauigkeitslaenge_m"))
+        wl_rohdaten["weitere_anlagen"] = [WeaConfig(**a) for a in wl_rohdaten.get("weitere_anlagen") or []]
+        windpark_rohdaten["windpowerlib"] = WindpowerlibConfig(**wl_rohdaten)
 
     waermebedarf_rohdaten = dict(rohdaten.get("waermebedarf") or {})
     if waermebedarf_rohdaten.get("lpagg") is not None:
@@ -300,7 +314,9 @@ def load_config(pfad: str | Path) -> ToolConfig:
         projektname=rohdaten["projektname"],
         windpark=WindparkConfig(**windpark_rohdaten),
         waermebedarf=WaermebedarfConfig(**waermebedarf_rohdaten),
-        waermepumpe=WaermepumpeConfig(**rohdaten["waermepumpe"]),
+        waermepumpe=WaermepumpeConfig(
+            **{k: v for k, v in rohdaten["waermepumpe"].items() if k not in ("wartung_tage", "wartung_start")}
+        ),  # alte Wartungs-Schluessel werden ignoriert: Ausfaelle laufen nur ueber verfuegbarkeit
         backup=BackupConfig(**rohdaten["backup"]),
         speicher=SpeicherConfig(**rohdaten["speicher"]),
         wirtschaft=WirtschaftConfig(**wirtschaft_rohdaten),

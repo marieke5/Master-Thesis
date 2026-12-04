@@ -16,8 +16,7 @@ dependencies = [
 [project.optional-dependencies]
 # Erzeugungsprofil per Schnellabschaetzung (windpark.quelle: windpowerlib)
 wind = ["windpowerlib>=0.2.2"]
-# ERA5-Direktabruf aus dem Copernicus CDS (wetterquelle: era5), braucht CDS-Account;
-# xarray/netCDF4 lesen die ERA5-Rauigkeit (netCDF)
+# ERA5-Direktabruf aus dem Copernicus CDS (braucht CDS-Account); xarray/netCDF4 fuer das ERA5-Raster
 era5 = ["cdsapi", "xarray", "netCDF4"]
 # Day-Ahead-Marktpreise von der ENTSO-E Transparency Platform (marktpreise_abruf.py)
 entsoe = ["entsoe-py"]

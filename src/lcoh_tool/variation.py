@@ -6,7 +6,7 @@ wiederverwendet. Die Speicher-Investition wird linear mit der Kapazitaet skalier
 ``capex_eur_pro_kwh``).
 
 Aufruf:
-    python -m lcoh_tool.variation --config config/parameter_jahreslauf.yaml \
+    python -m lcoh_tool.variation --config config/parameter.yaml \
         --speicher 5000 20000 50000 100000 --schwellen 0 20 40 --ausgabe variation.csv
 """
 
@@ -39,14 +39,11 @@ def variiere(
     waermelast: pd.Series | None = None,
     marktpreis: pd.Series | None = None,
     direktstrompreise_eur_mwh: Sequence[float] | None = None,
-    netzstrompreise_eur_mwh: Sequence[float] | None = None,
 ) -> pd.DataFrame:
     """Rechnet alle Kombinationen und gibt eine Tabelle (eine Zeile je Variante) zurueck.
 
     Mit ``direktstrompreise_eur_mwh`` wird der Windstrom zusaetzlich zu einem festen Preis
-    (EUR/MWh) statt zum Marktpreis bewertet und der Preis mitvariiert. Mit
-    ``netzstrompreise_eur_mwh`` wird der Netzstrompreis (Rueckfall, Fall 1) mitvariiert, z. B.
-    70/90/130 fuer best/realistisch/worst case: Hier findet der Preisvergleich statt.
+    (EUR/MWh) statt zum Marktpreis bewertet und der Preis mitvariiert.
     """
     if config.steuerung is None:
         raise ValueError("Variation braucht den Block 'steuerung' in der Config.")
@@ -62,13 +59,8 @@ def variiere(
 
     zeilen = []
     preise = list(direktstrompreise_eur_mwh) if direktstrompreise_eur_mwh else [None]
-    netzpreise = list(netzstrompreise_eur_mwh) if netzstrompreise_eur_mwh else [None]
-    for kapazitaet, schwelle, festpreis, netzpreis in itertools.product(
-        speicher_kwh, schwellen_eur_mwh, preise, netzpreise
-    ):
+    for kapazitaet, schwelle, festpreis in itertools.product(speicher_kwh, schwellen_eur_mwh, preise):
         cfg = copy.deepcopy(config)
-        if netzpreis is not None:
-            cfg.wirtschaft.netzstrompreis_eur_pro_mwh = float(netzpreis)
         if festpreis is not None and cfg.ppa is not None:
             cfg.ppa.preis_eur_pro_mwh = float(festpreis)  # mit PPA variiert der PPA-Preis
         elif festpreis is not None:
@@ -84,7 +76,6 @@ def variiere(
                 "speicher_kwh": kapazitaet,
                 "schwelle_eur_mwh": schwelle,
                 **({"direktstrompreis_eur_mwh": festpreis} if festpreis is not None else {}),
-                **({"netzstrompreis_eur_mwh": netzpreis} if netzpreis is not None else {}),
                 "lcoh_eur_mwh": e.lcoh.lcoh_eur_pro_mwh,
                 "vorteil_vs_netzbezug_eur_mwh": e.vergleich.vorteil_direktleitung_eur_pro_mwh,
                 "breakeven_leitung_eur": e.vergleich.breakeven_leitungskosten_eur,
@@ -132,22 +123,17 @@ def main() -> None:
     parser.add_argument("--capex-pro-kwh", type=float, default=None)
     parser.add_argument("--direktstrompreise", type=float, nargs="+", default=None,
                         help="feste Direktstrompreise in EUR/MWh (statt Marktpreis)")
-    parser.add_argument("--netzstrompreise", type=float, nargs="+", default=None,
-                        help="Netzstrompreise in EUR/MWh variieren, z. B. 70 90 130")
     parser.add_argument("--ausgabe", default=None, help="optional: Ergebnis-CSV")
     args = parser.parse_args()
 
     tabelle = variiere(load_config(args.config), args.speicher, args.schwellen, args.capex_pro_kwh,
-                       direktstrompreise_eur_mwh=args.direktstrompreise,
-                       netzstrompreise_eur_mwh=args.netzstrompreise)
+                       direktstrompreise_eur_mwh=args.direktstrompreise)
     print(tabelle.round(1).to_string(index=False))
     beste = tabelle.loc[tabelle["lcoh_eur_mwh"].idxmin()]
     print(f"\nNiedrigste LCOH: {beste['lcoh_eur_mwh']:.1f} EUR/MWh bei Speicher "
           f"{beste['speicher_kwh']:,.0f} kWh und Schwelle {beste['schwelle_eur_mwh']:g} EUR/MWh")
     if "direktstrompreis_eur_mwh" in tabelle.columns:
         gruppen = ["speicher_kwh", "schwelle_eur_mwh"]
-        if "netzstrompreis_eur_mwh" in tabelle.columns:
-            gruppen.append("netzstrompreis_eur_mwh")
         for schluessel, g in tabelle.groupby(gruppen):
             p = breakeven_direktstrompreis(g)
             text = f"{p:.1f} EUR/MWh" if p is not None else "im untersuchten Bereich nicht erreicht"

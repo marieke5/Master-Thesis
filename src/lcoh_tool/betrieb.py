@@ -25,6 +25,7 @@ ausserhalb der Betrachtung.
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from lcoh_tool.config import ToolConfig
@@ -36,6 +37,7 @@ def berechne_bilanz_preisgesteuert(
     waermelast_kwh: pd.Series,
     marktpreis_eur_mwh: pd.Series,
     config: ToolConfig,
+    cop: pd.Series | None = None,
 ) -> pd.DataFrame:
     """Stundenbilanz mit preisgesteuerter Direktleitung (Spalten wie ``bilanz.berechne_bilanz``
     plus ``marktpreis_eur_mwh``, ``direktleitung_aktiv``, ``notbetrieb``, ...)."""
@@ -58,7 +60,9 @@ def berechne_bilanz_preisgesteuert(
     last = waermelast_kwh.to_numpy()
     preis_np = preis.to_numpy()
 
-    jazl = config.waermepumpe.jazl
+    cop_np = (
+        cop.reindex(index).to_numpy(dtype=float) if cop is not None else np.full(len(index), config.waermepumpe.jazl)
+    )
     p_wp_nenn = config.waermepumpe.nennleistung_kw
     # Wartung/Stoerung der Waermepumpe: in Ausfallstunden hat sie keine Leistung.
     wp_ok = waermepumpe_betriebsbereit(index, config.waermepumpe).to_numpy()
@@ -95,6 +99,7 @@ def berechne_bilanz_preisgesteuert(
     for i in range(n):
         s *= 1 - verlust
         q, w, p = last[i], wind[i], preis_np[i]
+        jazl = cop_np[i]  # COP dieser Stunde
         p_wp = p_wp_nenn * wp_ok[i]
 
         niedrig = p <= schwelle
@@ -153,7 +158,8 @@ def berechne_bilanz_preisgesteuert(
     return pd.DataFrame(
         {
             "waermelast_kwh": waermelast_kwh,
-            "strombedarf_wp_kwh": waermelast_kwh / jazl,
+            "strombedarf_wp_kwh": waermelast_kwh / cop_np,
+            "cop": cop_np,
             "wp_betriebsbereit": wp_ok > 0,
             "erzeugung_kwh": wind,
             "marktpreis_eur_mwh": preis,

@@ -1,3 +1,4 @@
+from tests.conftest import basis_config, steuerung_config  # noqa: F401
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,7 @@ ROOT = Path(__file__).parents[1]
 
 
 def _bilanz():
-    cfg = load_config(ROOT / "config" / "parameter_steuerung.yaml")
+    cfg = steuerung_config()
     wind = load_erzeugungsprofil(ROOT / cfg.windpark.erzeugungsprofil_pfad)
     last = lade_waermelast(cfg)
     preis = load_marktpreise(ROOT / "data" / "marktpreise_beispiel.csv")
@@ -41,7 +42,7 @@ def test_beladung_und_entladung_stimmen_mit_speicherstand(tmp_path):
     b = _bilanz()
     assert (b["waerme_in_speicher_kwh"] >= 0).all()
     # Bilanz: Endstand = Start + Beladung - Entladung - Verluste (Verluste >= 0)
-    cfg = load_config(ROOT / "config" / "parameter_steuerung.yaml")
+    cfg = steuerung_config()
     start = cfg.steuerung.speicher_start_anteil * cfg.speicher.kapazitaet_kwh
     ende = b["speicherstand_kwh"].iloc[-1]
     assert ende <= start + b["waerme_in_speicher_kwh"].sum() - b["waerme_aus_speicher_kwh"].sum() + 1e-6

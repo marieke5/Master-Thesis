@@ -56,7 +56,9 @@ class Vergleich:
     ppa_netz_spitze_kw: float = 0.0
 
 
-def berechne_netzbezug_referenz(waermelast_kwh: pd.Series, config: ToolConfig) -> NetzbezugReferenz:
+def berechne_netzbezug_referenz(
+    waermelast_kwh: pd.Series, config: ToolConfig, cop: pd.Series | None = None
+) -> NetzbezugReferenz:
     """LCOH der Variante A (reiner Netzbezug) beim angesetzten Netzstrompreis."""
     w = config.wirtschaft
     p_wp = config.waermepumpe.nennleistung_kw
@@ -68,7 +70,8 @@ def berechne_netzbezug_referenz(waermelast_kwh: pd.Series, config: ToolConfig) -
     waerme_wp = last.clip(upper=p_wp)
     waerme_bk = (last - waerme_wp).clip(upper=p_bk)
     ungedeckt_kwh = float((last - waerme_wp - waerme_bk).sum())
-    strom_h = waerme_wp / config.waermepumpe.jazl + waerme_bk / config.backup.wirkungsgrad
+    cop_h = cop.reindex(last.index) if cop is not None else config.waermepumpe.jazl
+    strom_h = waerme_wp / cop_h + waerme_bk / config.backup.wirkungsgrad
     strom_kwh = float(strom_h.sum())
     spitze_kw = float(strom_h.max()) if len(strom_h) else 0.0
     leistungskosten = spitze_kw * w.leistungspreis_eur_pro_kw_a

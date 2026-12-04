@@ -1,3 +1,4 @@
+from tests.conftest import basis_config, steuerung_config  # noqa: F401
 from pathlib import Path
 
 import pandas as pd
@@ -9,11 +10,10 @@ from lcoh_tool.marktpreise import load_marktpreise
 from lcoh_tool.projekt import berechne_projekt
 
 ROOT = Path(__file__).parents[1]
-STEUERUNG_CONFIG = ROOT / "config" / "parameter_steuerung.yaml"
 
 
 def _config(**steuerung):
-    config = load_config(STEUERUNG_CONFIG)
+    config = steuerung_config()
     config.waermepumpe.jazl = 4.0
     config.waermepumpe.nennleistung_kw = 1000
     config.backup.wirkungsgrad = 1.0
@@ -148,7 +148,7 @@ def test_marktpreise_csv_spalten_pruefen(tmp_path):
 
 
 def test_berechne_projekt_mit_steuerung_und_kennzahlen():
-    ergebnis = berechne_projekt(STEUERUNG_CONFIG)
+    ergebnis = berechne_projekt(steuerung_config())
     k = ergebnis.kennzahlen
     assert k.direktleitung_stunden > 0
     assert k.stunden_preis_negativ > 0
@@ -157,7 +157,7 @@ def test_berechne_projekt_mit_steuerung_und_kennzahlen():
 
 
 def test_ohne_steuerung_bleibt_direktstrom_kostenlos():
-    ergebnis = berechne_projekt(ROOT / "config" / "parameter.yaml")
+    ergebnis = berechne_projekt(basis_config())
     assert ergebnis.lcoh.direktstrom_kosten_eur == 0.0
     assert ergebnis.kennzahlen.direktleitung_stunden == 0
 
@@ -185,7 +185,7 @@ def test_ohne_netzentgeltbefreiung_zahlt_direktstrom_netzentgelt():
 
 
 def test_ohne_steuerung_und_ohne_befreiung_kostet_direktstrom_netzentgelt():
-    config = load_config(ROOT / "config" / "parameter.yaml")
+    config = basis_config()
     frei = berechne_projekt(config).lcoh
     assert frei.direktstrom_kosten_eur == 0.0
     config.regulatorik.netzentgeltbefreiung_direktanschluss = False

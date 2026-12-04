@@ -1,3 +1,4 @@
+from tests.conftest import basis_config, steuerung_config  # noqa: F401
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ PARAMETER_CONFIG = Path(__file__).parents[1] / "config" / "parameter.yaml"
 
 
 def test_berechne_projekt_gibt_ergebnisobjekt_zurueck():
-    ergebnis = berechne_projekt(PARAMETER_CONFIG)
+    ergebnis = berechne_projekt(basis_config())
     assert isinstance(ergebnis, ProjektErgebnis)
     assert ergebnis.lcoh.lcoh_eur_pro_mwh > 0
     assert 0 <= ergebnis.anteil_direktanschluss_prozent <= 100
@@ -17,28 +18,29 @@ def test_berechne_projekt_gibt_ergebnisobjekt_zurueck():
 
 
 def test_berechne_projekt_akzeptiert_fertiges_toolconfig():
-    config = load_config(PARAMETER_CONFIG)
+    config = basis_config()
     ergebnis = berechne_projekt(config)
     assert ergebnis.config is config
 
 
 def test_berechne_projekt_ohne_waermebedarf_wirft_fehler():
-    config = load_config(PARAMETER_CONFIG)
+    config = basis_config()
     config.waermebedarf.waermelast_pfad = None
     config.waermebedarf.jahreswaermebedarf_mwh = None
+    config.waermebedarf.lpagg = None
     with pytest.raises(ValueError):
         berechne_projekt(config)
 
 
 def test_berechne_projekt_nutzt_vorgegebene_profile():
-    config = load_config(PARAMETER_CONFIG)
+    config = basis_config()
     # Config-Quellen sind absichtlich unbrauchbar: die vorgegebenen Profile muessen gewinnen.
     config.windpark.erzeugungsprofil_pfad = "gibt_es_nicht.csv"
     config.waermebedarf.waermelast_pfad = "gibt_es_nicht.csv"
     from lcoh_tool.erzeugungsprofil import load_erzeugungsprofil
     from lcoh_tool.waermebedarf import load_waermebedarf
 
-    basis = load_config(PARAMETER_CONFIG)
+    basis = basis_config()
     erzeugung = load_erzeugungsprofil(basis.windpark.erzeugungsprofil_pfad)
     waermelast = load_waermebedarf(basis.waermebedarf.waermelast_pfad)
     ergebnis = berechne_projekt(config, erzeugungsprofil=erzeugung, waermelastprofil=waermelast)
@@ -48,14 +50,14 @@ def test_berechne_projekt_nutzt_vorgegebene_profile():
 def test_csv_upload_als_dateiobjekt_wird_akzeptiert():
     from lcoh_tool.erzeugungsprofil import load_erzeugungsprofil
 
-    config = load_config(PARAMETER_CONFIG)
+    config = basis_config()
     with open(config.windpark.erzeugungsprofil_pfad, "rb") as datei:
         profil = load_erzeugungsprofil(datei)
     assert len(profil) > 0
 
 
 def test_windpowerlib_ohne_block_wirft_fehler():
-    config = load_config(PARAMETER_CONFIG)
+    config = basis_config()
     config.windpark.quelle = "windpowerlib"
     config.windpark.windpowerlib = None
     with pytest.raises(ValueError, match="windpowerlib"):
@@ -91,7 +93,7 @@ def test_gleiche_jahr_an_laesst_gleiches_jahr_unveraendert():
 
 
 def test_kennzahlen_und_hinweise_bei_ueberdimensioniertem_wind():
-    config = load_config(PARAMETER_CONFIG)
+    config = basis_config()
     ergebnis = berechne_projekt(config)
     k = ergebnis.kennzahlen
     assert k.erzeugung_mwh > 0
@@ -115,7 +117,7 @@ def test_kennzahlen_hinweis_ohne_rueckfall():
         },
         index=idx,
     )
-    k = berechne_kennzahlen(bilanz, load_config(PARAMETER_CONFIG))
+    k = berechne_kennzahlen(bilanz, basis_config())
     assert k.rueckfall_stunden == 0
     assert k.erzeugung_zu_strombedarf == pytest.approx(100.0)
     assert any("Kein Rueckfallstrom" in h for h in k.hinweise)
@@ -167,7 +169,7 @@ def test_referenzjahr_wird_auf_windpowerlib_und_lpagg_uebertragen():
     )
     from lcoh_tool.projekt import wende_referenzjahr_an
 
-    config = load_config(PARAMETER_CONFIG)
+    config = basis_config()
     config.windpark.windpowerlib = WindpowerlibConfig(breitengrad=53.5, laengengrad=10.6, jahr=2019)
     config.waermebedarf.lpagg = LpaggConfig(
         gebaeude={"EFH": GebaeudetypConfig(house_type="EFH", anzahl=1)}
@@ -183,7 +185,7 @@ def test_referenzjahr_wird_auf_windpowerlib_und_lpagg_uebertragen():
 def test_berechne_projekt_mit_mehrjahres_windprofil_und_referenzjahr():
     import pandas as pd
 
-    config = load_config(PARAMETER_CONFIG)
+    config = basis_config()
     config.referenzjahr = 2023
     waermelast = pd.Series(10.0, index=pd.date_range("2027-01-01", periods=8760, freq="h"))
     ergebnis = berechne_projekt(config, erzeugungsprofil=_mehrjahres_profil(), waermelastprofil=waermelast)

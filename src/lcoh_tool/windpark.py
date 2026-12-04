@@ -16,7 +16,11 @@ import re
 import pandas as pd
 
 from lcoh_tool.config import WindpowerlibConfig
-from lcoh_tool.wetterdaten import RAUIGKEIT_SPALTE, lade_wetterdaten, rauigkeitsquelle
+from lcoh_tool.wetterdaten import lade_wetterdaten
+
+# Feste Annahme (nicht einstellbar): Rauigkeitslaenge z0 fuer die Hoehenumrechnung des Windes.
+# 0,15 m = offenes bis leicht bewachsenes Gelaende (Acker, Gruenland mit Knicks), typisch fuer Norddeutschland.
+RAUIGKEITSLAENGE_M = 0.15
 
 
 def erzeuge_windprofil(cfg: WindpowerlibConfig) -> pd.Series:
@@ -43,25 +47,23 @@ def berechne_windprofil(wetter: pd.DataFrame, cfg: WindpowerlibConfig) -> pd.Ser
         raise ValueError("Wetterdaten enthalten keine Spalte 'wind_<h>m_ms'.")
     spalten[("temperature", 2)] = wetter["temperatur_c"] + 273.15  # Kelvin
     spalten[("pressure", 0)] = wetter["druck_hpa"] * 100.0  # Pascal
-    if rauigkeitsquelle(cfg) == "era5":
-        if RAUIGKEIT_SPALTE not in wetter.columns:
-            raise ValueError(
-                "rauigkeitsquelle 'era5', aber die Wetterdaten enthalten keine Spalte "
-                f"'{RAUIGKEIT_SPALTE}' (Wetter ueber lade_wetterdaten laden)."
-            )
-        spalten[("roughness_length", 0)] = wetter[RAUIGKEIT_SPALTE]
-    else:
-        spalten[("roughness_length", 0)] = cfg.rauigkeitslaenge_m
+    spalten[("roughness_length", 0)] = RAUIGKEITSLAENGE_M
 
     wetter_wpl = pd.DataFrame(spalten, index=wetter.index)
     wetter_wpl.columns = pd.MultiIndex.from_tuples(
         wetter_wpl.columns, names=["variable_name", "height"]
     )
 
-    anlage = WindTurbine(turbine_type=cfg.anlagentyp, hub_height=cfg.nabenhoehe_m)
-    leistung_w = ModelChain(anlage).run_model(wetter_wpl).power_output
+    # Alle WEA-Typen des Parks (erste Anlage + weitere): Leistung je Typ x Anzahl aufsummieren.
+    anlagen = [(cfg.anlagentyp, cfg.nabenhoehe_m, cfg.anzahl_anlagen)] + [
+        (a.anlagentyp, a.nabenhoehe_m, a.anzahl) for a in cfg.weitere_anlagen
+    ]
+    leistung_w = 0.0
+    for typ, hoehe, anzahl in anlagen:
+        anlage = WindTurbine(turbine_type=typ, hub_height=hoehe)
+        leistung_w = leistung_w + ModelChain(anlage).run_model(wetter_wpl).power_output * anzahl
 
     # Leistung je Stunde in W -> Energie je Stunde in kWh, hochgerechnet auf den Park.
-    energie_kwh = leistung_w / 1000.0 * cfg.anzahl_anlagen * cfg.parkwirkungsgrad
+    energie_kwh = leistung_w / 1000.0 * cfg.parkwirkungsgrad
     energie_kwh.index.name = "zeitstempel"
     return energie_kwh.rename("erzeugung_kwh")
