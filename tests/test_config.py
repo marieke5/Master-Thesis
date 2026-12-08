@@ -9,7 +9,7 @@ PARAMETER_CONFIG = Path(__file__).parents[1] / "config" / "parameter.yaml"
 
 def test_load_config_liest_projektname():
     config = load_config(PARAMETER_CONFIG)
-    assert config.projektname == "Direktanschluss Windpark an Waermeerzeuger (Parameterbeispiel)"
+    assert config.projektname == "Direktanschluss Windpark an Wärmeerzeuger (Parameterbeispiel)"
 
 
 def test_load_config_setzt_verschachtelte_werte():
@@ -17,7 +17,6 @@ def test_load_config_setzt_verschachtelte_werte():
     assert config.waermepumpe.jazl == pytest.approx(3.2)
     assert config.backup.typ == "elektrodenkessel"
     assert config.wirtschaft.wacc == pytest.approx(0.05)
-    assert config.fossile_referenz.aktiv is True
 
 
 def test_load_config_liest_netzstrompreis():
@@ -63,3 +62,11 @@ def test_weitere_anlagen_aus_yaml(tmp_path):
     datei.write_text(text, encoding="utf-8")
     wl = load_config(datei).windpark.windpowerlib
     assert [(a.anlagentyp, a.nabenhoehe_m, a.anzahl) for a in wl.weitere_anlagen] == [("E-82/2300", 108, 2)]
+
+
+def test_alter_block_fossile_referenz_wird_ignoriert(tmp_path):
+    text = PARAMETER_CONFIG.read_text(encoding="utf-8") + "\nfossile_referenz:\n  aktiv: true\n  capex_eur: 1\n"
+    datei = tmp_path / "alt.yaml"
+    datei.write_text(text, encoding="utf-8")
+    config = load_config(datei)
+    assert not hasattr(config, "fossile_referenz")

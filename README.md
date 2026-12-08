@@ -285,3 +285,11 @@ python -m lcoh_tool.wetter_vorladen --jahre 2023 --gebiet deutschland --marktpre
 - Servermodus ohne Live-Abrufe: Umgebungsvariable `LCOH_NUR_CACHE=1`. Fehlen Daten, erscheint eine klare Meldung.
 - Marktpreise: `--marktpreise` laedt ENTSO-E nach `data/marktpreise_<jahr>.csv` (einmal Token in `ENTSOE_API_KEY`).
 - Lizenzbedingungen von ERA5 und ENTSO-E fuer die gemeinsame Nutzung bitte pruefen; die Cache-Dateien gehoeren nicht ins Git.
+
+### PDF-Uebersicht
+
+Auf der Ergebnisseite erzeugt die App mit **Uebersicht als PDF** zwei A4-Seiten: Kernergebnis (LCOH je Fall,
+Break-even), die wichtigsten Eingaben (Windpark, Waermebedarf, Technik,
+Strombezug, Kosten), Kennzahlen, Hinweise und Diagramme (Monatssummen, Speicherfuellstand).
+Braucht `reportlab` und `matplotlib` (`pip install reportlab matplotlib` oder `pip install -e ".[gui]"`).
+Der Code steht in `src/lcoh_tool/bericht.py`.

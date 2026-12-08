@@ -17,6 +17,7 @@ import io
 import math
 from pathlib import Path
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -31,7 +32,9 @@ from lcoh_tool.config import (
     load_config,
 )
 from lcoh_tool.erzeugungsprofil import load_erzeugungsprofil
+from lcoh_tool.plots import MONATE
 from lcoh_tool.projekt import berechne_projekt
+from lcoh_tool.vergleich import leitungslaenge_text
 from lcoh_tool.waermebedarf import load_waermebedarf
 
 CONFIG_PFAD = Path(__file__).parent / "config" / "parameter.yaml"
@@ -459,6 +462,9 @@ def rechne(cfg, E, U) -> None:
     """Fuehrt die Berechnung aus, legt das Ergebnis im Zustand ab und wechselt zur Ergebnis-Seite."""
     lauf = copy.deepcopy(cfg)
     lauf.waermepumpe.breitengrad, lauf.waermepumpe.laengengrad = E["waermenetz"]  # ERA5-Temperatur fuer den COP
+    wl = lauf.windpark.windpowerlib
+    if wl is not None:  # Leitungslaenge = Luftlinie Windpark - Waermenetz (fuer die Break-even-Laenge)
+        lauf.wirtschaft.leitungslaenge_m = abstand_km((wl.breitengrad, wl.laengengrad), E["waermenetz"]) * 1000
     try:
         with st.spinner("Rechne ..."):
             erzeugung = None  # windpowerlib: berechne_projekt erzeugt das Profil selbst
@@ -496,6 +502,17 @@ def seite_ergebnis() -> None:
     erg = erg_state["erg"]
     v, k = erg.vergleich, erg.kennzahlen
     st.caption(f"Projekt: {erg.config.projektname} | Referenzjahr {erg_state['jahr']}")
+    if "pdf" not in erg_state:  # einmal je Rechenlauf erzeugen, nicht bei jedem Rerun
+        try:
+            from lcoh_tool.bericht import erstelle_bericht
+
+            erg_state["pdf"] = erstelle_bericht(erg, erg_state["jahr"])
+        except Exception as e:  # fehlendes reportlab/matplotlib darf die Ergebnisseite nicht blockieren
+            erg_state["pdf"] = None
+            st.warning(f"PDF-Übersicht nicht verfügbar: {e}. Installieren mit: pip install reportlab matplotlib")
+    if erg_state["pdf"]:
+        st.download_button("Übersicht als PDF", erg_state["pdf"], file_name=f"uebersicht_{erg_state['jahr']}.pdf",
+                           mime="application/pdf", icon=":material/picture_as_pdf:")
     if len(erg.bilanz) < 8760:
         st.warning(f"Die Bilanz umfasst nur {len(erg.bilanz)} Stunden statt eines Jahres (z. B. die "
                    "48-h-Beispieldateien). Die LCOH sind dann nicht aussagekräftig, weil die "
@@ -503,7 +520,7 @@ def seite_ergebnis() -> None:
     m = st.columns(4)
     m[0].metric("LCOH mit Direktleitung", f"{v.lcoh_direktleitung_eur_pro_mwh:.1f} EUR/MWh")
     if v.lcoh_ppa_netz_eur_pro_mwh is not None:
-        m[1].metric("LCOH PPA über Netz", f"{v.lcoh_ppa_netz_eur_pro_mwh:.1f} EUR/MWh")
+        m[1].metric("LCOH Netzbezug mit PPA", f"{v.lcoh_ppa_netz_eur_pro_mwh:.1f} EUR/MWh")
         breakeven = v.breakeven_vs_ppa_netz_eur
     else:
         m[1].metric("LCOH reiner Netzbezug", f"{v.lcoh_netzbezug_eur_pro_mwh:.1f} EUR/MWh")
@@ -511,15 +528,16 @@ def seite_ergebnis() -> None:
     m[2].metric("Break-even Leitungskosten", f"{breakeven / 1000:,.0f} kEUR",
                 delta=f"{(breakeven - v.leitungskosten_aktuell_eur) / 1000:,.0f} kEUR ggue. Annahme")
     m[3].metric("Direktleitung lohnt sich", "ja" if v.direktleitung_lohnt_sich else "nein")
+    laenge_text = leitungslaenge_text(v, erg.config.wirtschaft.leitungslaenge_m)
+    if laenge_text:
+        st.info(laenge_text + " Annahme: Die Leitungskosten wachsen proportional zur Länge.")
 
     zeilen = {"Netzbezug ohne PPA": v.lcoh_netzbezug_eur_pro_mwh}
     if v.lcoh_ppa_netz_eur_pro_mwh is not None:
-        zeilen["PPA über Netz"] = v.lcoh_ppa_netz_eur_pro_mwh
+        zeilen["Netzbezug mit PPA"] = v.lcoh_ppa_netz_eur_pro_mwh
     zeilen["Mit Direktleitung"] = v.lcoh_direktleitung_eur_pro_mwh
     st.subheader("LCOH je Fall [EUR/MWh]")
     st.dataframe(pd.Series(zeilen, name="LCOH").to_frame().style.format("{:.1f}"), width="stretch")
-    if erg.lcoh.lcoh_fossile_referenz_eur_pro_mwh is not None:
-        st.caption(f"Fossile Referenz: {erg.lcoh.lcoh_fossile_referenz_eur_pro_mwh:.1f} EUR/MWh")
 
     for hinweis in k.hinweise:
         st.warning(hinweis)
@@ -535,7 +553,7 @@ def seite_ergebnis() -> None:
             "Netzbezug/Rückfall [MWh]": k.rueckfall_mwh,
             "Anteil Direktleitung [%]": erg.anteil_direktanschluss_prozent,
             "Stunden Direktleitung aktiv": k.direktleitung_stunden,
-            "Stunden Notbetrieb": k.notbetrieb_stunden,
+            "Stunden mit Netzbezug": k.rueckfall_stunden,
             "Ungedeckte Wärme [MWh]": k.deckungsluecke_mwh,
             "Stunden ohne Wärmepumpe (Ausfälle)": k.wp_ausfall_stunden,
             "Mittlerer COP der Wärmepumpe (wärmegewichtet)": round(k.cop_mittel, 2),
@@ -544,13 +562,57 @@ def seite_ergebnis() -> None:
     st.subheader("Zeitreihen")
     b = erg.bilanz
     monat = b[["waermelast_kwh", "direktanschluss_kwh", "rueckfall_kwh"]].resample("MS").sum() / 1000
-    monat.index = monat.index.strftime("%b")
+    monat.index = [MONATE[i.month - 1] for i in monat.index]  # deutsche Monatsnamen
     st.markdown("Monatssummen [MWh]")
-    st.bar_chart(monat.rename(columns={"waermelast_kwh": "Wärmelast", "direktanschluss_kwh": "Direktstrom",
-                                       "rueckfall_kwh": "Netzbezug"}), stack=False)
+    lang = (monat.rename(columns={"waermelast_kwh": "Wärmelast", "direktanschluss_kwh": "Direktstrom",
+                                  "rueckfall_kwh": "Netzbezug"})
+            .rename_axis("Monat").reset_index().melt("Monat", var_name="Reihe", value_name="MWh"))
+    st.altair_chart(
+        alt.Chart(lang).mark_bar().encode(
+            x=alt.X("Monat:N", sort=MONATE, title=None, axis=alt.Axis(labelAngle=0)),  # Reihenfolge Jan bis Dez
+            xOffset=alt.XOffset("Reihe:N", sort=["Wärmelast", "Direktstrom", "Netzbezug"]),
+            y=alt.Y("MWh:Q", title="MWh"),
+            color=alt.Color("Reihe:N", title=None, sort=["Wärmelast", "Direktstrom", "Netzbezug"],
+                            scale=alt.Scale(domain=["Wärmelast", "Direktstrom", "Netzbezug"],
+                                            range=["#eb6834", "#2a78d6", "#8b8a85"])),
+            tooltip=["Monat", "Reihe", alt.Tooltip("MWh:Q", format=",.1f")],
+        ),
+        width="stretch",
+    )
     if "speicherstand_kwh" in b:
         st.markdown("Speicherfüllstand [kWh]")
-        st.line_chart(b["speicherstand_kwh"])
+        verlauf = b["speicherstand_kwh"].rename("kWh").rename_axis("Zeit").reset_index()
+        monatsnamen = str(MONATE).replace("'", '"')
+        st.altair_chart(
+            alt.Chart(verlauf).mark_line(color="#0068c9").encode(
+                x=alt.X("Zeit:T", title=None, axis=alt.Axis(tickCount="month", labelExpr=f"{monatsnamen}[month(datum.value)]")),
+                y=alt.Y("kWh:Q", title="kWh"),
+                tooltip=[alt.Tooltip("Zeit:T", format="%d.%m. %H:%M"), alt.Tooltip("kWh:Q", format=",.0f")],
+            ),
+            width="stretch",
+        )
+
+    from lcoh_tool.einsatz import (als_png, einsatz_reihen, einsatz_verfuegbar, figur_jahresuebersicht, figur_woche,
+                                   wochenstart_hoechste_last, wochenstarts)
+
+    if einsatz_verfuegbar(b):
+        st.subheader("Einsatz der Komponenten")
+        st.caption("Wann Wärmepumpe und Elektrodenkessel laufen und wie der Speicher gefüllt ist. "
+                   "Oben das ganze Jahr (Tag und Uhrzeit), darunter eine einzelne Woche.")
+        try:
+            cfg_e = erg.config
+            reihen = einsatz_reihen(b, cfg_e.backup.wirkungsgrad)
+            if "einsatz_jahr" not in erg_state:  # Jahresuebersicht einmal je Rechenlauf rendern
+                erg_state["einsatz_jahr"] = als_png(figur_jahresuebersicht(
+                    reihen, cfg_e.waermepumpe.nennleistung_kw, cfg_e.backup.nennleistung_kw,
+                    cfg_e.speicher.kapazitaet_kwh))
+            st.image(erg_state["einsatz_jahr"])
+            starts = wochenstarts(reihen)
+            woche = st.select_slider("Woche ab", options=starts, value=wochenstart_hoechste_last(reihen),
+                                     format_func=lambda t: t.strftime("%d.%m.%Y"))
+            st.image(als_png(figur_woche(reihen, woche, cfg_e.speicher.kapazitaet_kwh)))
+        except Exception as e:  # fehlendes matplotlib darf die Ergebnisseite nicht blockieren
+            st.warning(f"Einsatzgrafik nicht verfügbar: {e}. Installieren mit: pip install matplotlib")
 
     st.download_button("Stundenbilanz als CSV", b.to_csv().encode("utf-8"),
                        file_name=f"bilanz_{erg_state['jahr']}.csv", mime="text/csv")

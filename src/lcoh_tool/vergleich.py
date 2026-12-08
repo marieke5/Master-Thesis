@@ -153,3 +153,34 @@ def berechne_vergleich(
         breakeven_vs_ppa_netz_eur=breakeven_ppa,
         ppa_netz_spitze_kw=spitze_ppa,
     )
+
+
+def breakeven_eur(v: Vergleich) -> float:
+    """Break-even der Leitungskosten: mit PPA gegen "Netzbezug mit PPA", sonst gegen reinen Netzbezug."""
+    return v.breakeven_vs_ppa_netz_eur if v.breakeven_vs_ppa_netz_eur is not None else v.breakeven_leitungskosten_eur
+
+
+def _meter(wert: float) -> str:
+    return f"{wert:,.0f}".replace(",", ".")
+
+
+def leitungslaenge_text(v: Vergleich, laenge_m: float | None) -> str | None:
+    """Wie viel kuerzer die Direktleitung sein muesste (oder laenger sein duerfte), damit sie sich lohnt.
+
+    Annahme: Die Leitungskosten wachsen proportional zur Laenge. Ohne Laenge oder Leitungskosten gibt es keinen Text.
+    """
+    kosten = v.leitungskosten_aktuell_eur
+    if not laenge_m or laenge_m <= 0 or kosten <= 0:
+        return None
+    breakeven = breakeven_eur(v)
+    if breakeven <= 0:
+        return (f"Leitungslänge {_meter(laenge_m)} m (Luftlinie): Auch eine sehr kurze Leitung lohnt sich nicht, "
+                "weil der Break-even der Leitungskosten nicht positiv ist.")
+    laenge_be = laenge_m * breakeven / kosten
+    diff = abs(laenge_m - laenge_be)
+    if breakeven >= kosten:
+        return (f"Leitungslänge {_meter(laenge_m)} m (Luftlinie): Die Leitung dürfte bis zu {_meter(laenge_be)} m lang "
+                f"sein, also {_meter(diff)} m länger, bevor sich die Direktleitung nicht mehr lohnt.")
+    return (f"Leitungslänge {_meter(laenge_m)} m (Luftlinie): Die Leitung müsste um {_meter(diff)} m "
+            f"({diff / laenge_m * 100:.0f} %) kürzer sein, also höchstens {_meter(laenge_be)} m lang, damit sich "
+            "die Direktleitung lohnt.")

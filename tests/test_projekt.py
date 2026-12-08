@@ -121,7 +121,6 @@ def test_kennzahlen_hinweis_ohne_rueckfall():
     assert k.rueckfall_stunden == 0
     assert k.erzeugung_zu_strombedarf == pytest.approx(100.0)
     assert any("Kein Rueckfallstrom" in h for h in k.hinweise)
-    assert any("sehr gross" in h for h in k.hinweise)
 
 
 def _mehrjahres_profil():
@@ -193,3 +192,19 @@ def test_berechne_projekt_mit_mehrjahres_windprofil_und_referenzjahr():
     config.referenzjahr = None
     with pytest.raises(ValueError, match="referenzjahr"):
         berechne_projekt(config, erzeugungsprofil=_mehrjahres_profil(), waermelastprofil=waermelast)
+
+
+def test_berechne_projekt_akzeptiert_config_einer_anderen_klasseninstanz():
+    """Streamlit laedt Module bei Dateiaenderungen neu; die Config im Session-State hat dann eine alte
+    ToolConfig-Klasse. Sie darf nicht als Dateipfad behandelt werden."""
+    import copy
+
+    from lcoh_tool import config as cfg_modul
+
+    config = basis_config()
+    alte_klasse = type("ToolConfig", (), {})  # gleicher Name, aber nicht die aktuelle Klasse
+    fremd = alte_klasse()
+    fremd.__dict__.update(copy.deepcopy(vars(config)))
+    assert not isinstance(fremd, cfg_modul.ToolConfig)
+    ergebnis = berechne_projekt(fremd)
+    assert ergebnis.lcoh.lcoh_eur_pro_mwh > 0

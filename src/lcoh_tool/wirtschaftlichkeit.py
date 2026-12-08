@@ -31,7 +31,6 @@ class LCOHErgebnis:
     jahreskosten_kapital_eur: float
     jahreskosten_betrieb_eur: float
     jaehrliche_waermemenge_mwh: float
-    lcoh_fossile_referenz_eur_pro_mwh: float | None = None
     direktstrom_kosten_eur: float = 0.0  # Direktstrom zum Marktpreis (nur mit Steuerung)
     netzbezug_spitze_kw: float = 0.0  # Jahreshoechstlast des Netzbezugs (Rueckfallstrom)
     leistungspreis_kosten_eur: float = 0.0  # Leistungspreis auf diese Spitze
@@ -86,38 +85,12 @@ def berechne_lcoh(bilanz: pd.DataFrame, config: ToolConfig) -> LCOHErgebnis:
     )
     lcoh = (jahreskosten_kapital + jahreskosten_betrieb) / jaehrliche_waermemenge_mwh
 
-    lcoh_referenz = None
-    if config.fossile_referenz.aktiv:
-        lcoh_referenz = _berechne_lcoh_fossile_referenz(
-            jaehrliche_waermemenge_mwh, config
-        )
-
     return LCOHErgebnis(
         lcoh_eur_pro_mwh=lcoh,
         jahreskosten_kapital_eur=jahreskosten_kapital,
         jahreskosten_betrieb_eur=jahreskosten_betrieb,
         jaehrliche_waermemenge_mwh=jaehrliche_waermemenge_mwh,
-        lcoh_fossile_referenz_eur_pro_mwh=lcoh_referenz,
         direktstrom_kosten_eur=direktstrom_kosten,
         netzbezug_spitze_kw=netzbezug_spitze_kw,
         leistungspreis_kosten_eur=leistungspreis_kosten,
     )
-
-
-def _berechne_lcoh_fossile_referenz(
-    jaehrliche_waermemenge_mwh: float, config: ToolConfig
-) -> float:
-    """Vereinfachte LCOH-Berechnung fuer die fossile Referenzversorgung
-    (aktueller Gas-/Oelkessel-Betrieb) als optionaler Vergleichsoutput."""
-    referenz = config.fossile_referenz
-    wirtschaft = config.wirtschaft
-
-    af = annuitaetsfaktor(wirtschaft.wacc, wirtschaft.abschreibungsdauer_jahre)
-    jahreskosten_kapital = referenz.capex_eur * af
-
-    brennstoffbedarf_mwh = jaehrliche_waermemenge_mwh / referenz.wirkungsgrad_kessel
-    jahreskosten_brennstoff = (
-        brennstoffbedarf_mwh * referenz.brennstoffpreis_eur_pro_mwh
-    )
-
-    return (jahreskosten_kapital + jahreskosten_brennstoff) / jaehrliche_waermemenge_mwh

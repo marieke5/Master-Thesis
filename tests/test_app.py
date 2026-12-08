@@ -130,3 +130,43 @@ def test_mehrere_wea_typen_waehlbar(app):
     assert any(m.label == "Parkleistung gesamt" for m in app.metric)
     cfg = app.session_state["cfg"].windpark.windpowerlib
     assert len(cfg.weitere_anlagen) == 1
+
+
+def test_ergebnisseite_erzeugt_pdf_uebersicht(app):
+    pytest.importorskip("reportlab")
+    [b for b in app.button if b.label == "Berechnen"][0].click().run()
+    assert not app.exception and not app.error
+    assert app.session_state["ergebnis"]["pdf"].startswith(b"%PDF")
+
+
+def test_monatsdiagramm_ist_chronologisch_und_deutsch(app):
+    import json
+
+    [b for b in app.button if b.label == "Berechnen"][0].click().run()
+    assert not app.exception and not app.error
+    # Elementname je nach Streamlit-Version
+    diagramme = list(app.get("vega_lite_chart")) + list(app.get("arrow_vega_lite_chart"))
+    specs = [json.loads(e.proto.spec) if isinstance(e.proto.spec, str) else e.proto.spec for e in diagramme]
+    monate = [sort for sp in specs for sort in [sp.get("encoding", {}).get("x", {}).get("sort")]
+              if isinstance(sort, list)]
+    assert monate and monate[0][:3] == ["Jan", "Feb", "Mär"] and monate[0][-1] == "Dez"
+
+
+def test_ergebnisseite_zeigt_einsatz_der_komponenten(app):
+    [b for b in app.button if b.label == "Berechnen"][0].click().run()
+    assert not app.exception and not app.error
+    assert "Einsatz der Komponenten" in [s.value for s in app.subheader]
+    assert app.session_state["ergebnis"]["einsatz_jahr"].startswith(b"\x89PNG")
+    assert any(s.label == "Woche ab" for s in app.select_slider)
+
+
+def test_ergebnis_zeigt_netzbezugsstunden_und_leitungslaenge(app):
+    [b for b in app.button if b.label == "Berechnen"][0].click().run()
+    assert not app.exception and not app.error
+    erg = app.session_state["ergebnis"]["erg"]
+    assert erg.config.wirtschaft.leitungslaenge_m and erg.config.wirtschaft.leitungslaenge_m > 0
+    assert not any("überschreitet" in w.value or "ueberschreitet" in w.value for w in app.warning)
+    assert any("Leitungslänge" in i.value for i in app.info)
+    tabelle = [d.value for d in app.dataframe]
+    assert any("Stunden mit Netzbezug" in df.index for df in tabelle if hasattr(df, "index"))
+    assert not any("Stunden Notbetrieb" in df.index for df in tabelle if hasattr(df, "index"))

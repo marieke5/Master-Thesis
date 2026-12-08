@@ -179,21 +179,14 @@ class WirtschaftConfig:
     # Netzbezugs (wie bei registrierender Leistungsmessung). 0 = nicht beruecksichtigt.
     leistungspreis_eur_pro_kw_a: float = 0.0
     opex_fix_eur_pro_jahr: float = 0.0
+    # Laenge der Direktleitung in m (Luftlinie Windpark - Waermenetz); setzt die Oberflaeche aus den Standorten.
+    # Mit ihr rechnet das Tool aus, um wie viel die Leitung kuerzer sein muesste (Kosten proportional zur Laenge).
+    leitungslaenge_m: Optional[float] = None
 
 
 @dataclass
 class RegulatorikConfig:
     netzentgeltbefreiung_direktanschluss: bool = True
-
-
-@dataclass
-class FossileReferenzConfig:
-    """Optionaler Vergleichsoutput: LCOH der fossilen Referenzversorgung."""
-
-    aktiv: bool = False
-    wirkungsgrad_kessel: float = 0.9
-    brennstoffpreis_eur_pro_mwh: float = 0.0
-    capex_eur: float = 0.0
 
 
 @dataclass
@@ -253,7 +246,6 @@ class ToolConfig:
     speicher: SpeicherConfig
     wirtschaft: WirtschaftConfig
     regulatorik: RegulatorikConfig = field(default_factory=RegulatorikConfig)
-    fossile_referenz: FossileReferenzConfig = field(default_factory=FossileReferenzConfig)
     steuerung: Optional[SteuerungConfig] = None
     # Referenzjahr: ein Wetter-/Marktjahr fuer alles (Wind per windpowerlib, ERA5-Temperatur
     # fuer lpagg, Auswahl aus mehrjaehrigen Wind-/Preis-CSV). Siehe projekt.py.
@@ -321,7 +313,6 @@ def load_config(pfad: str | Path) -> ToolConfig:
         speicher=SpeicherConfig(**rohdaten["speicher"]),
         wirtschaft=WirtschaftConfig(**wirtschaft_rohdaten),
         regulatorik=RegulatorikConfig(**rohdaten.get("regulatorik", {})),
-        fossile_referenz=FossileReferenzConfig(**rohdaten.get("fossile_referenz", {})),
         steuerung=(
             SteuerungConfig(**rohdaten["steuerung"])
             if rohdaten.get("steuerung")

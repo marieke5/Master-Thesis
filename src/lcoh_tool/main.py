@@ -36,8 +36,6 @@ def zeige_ergebnis(ergebnis: ProjektErgebnis) -> None:
     print(f"Betriebskosten p.a.: {lcoh.jahreskosten_betrieb_eur:,.0f} EUR")
     print(f"LCOH Direktanschluss: {lcoh.lcoh_eur_pro_mwh:.1f} EUR/MWh "
           f"(Netzstrompreis Rueckfall {w.netzstrompreis_eur_pro_mwh:g} EUR/MWh)")
-    if lcoh.lcoh_fossile_referenz_eur_pro_mwh is not None:
-        print(f"LCOH fossile Referenz: {lcoh.lcoh_fossile_referenz_eur_pro_mwh:.1f} EUR/MWh")
     print(
         f"Anteil Direktanschluss am Strombedarf: "
         f"{ergebnis.anteil_direktanschluss_prozent:.1f} %"

@@ -8,6 +8,7 @@ Rechnung nutzen und jeweils auf ihre Art darstellen.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -81,12 +82,6 @@ def berechne_kennzahlen(bilanz: pd.DataFrame, config: ToolConfig) -> Kennzahlen:
     faktor = erzeugung_mwh / strombedarf_mwh if strombedarf_mwh > 0 else float("inf")
 
     hinweise: list[str] = []
-    if faktor > 20:
-        hinweise.append(
-            f"Die Windenergie ueberschreitet den Strombedarf der Waermepumpe um das "
-            f"{faktor:.0f}-fache - der Windpark ist fuer dieses Waermenetz sehr gross. "
-            "Sinnvoll waere ein zugeordneter Leistungsanteil des Parks."
-        )
     gesteuert = config.steuerung is not None and "direktleitung_aktiv" in bilanz
     if rueckfall_stunden == 0 and not gesteuert:
         hinweise.append(
@@ -281,7 +276,7 @@ def berechne_projekt(
     Block ``steuerung`` gesetzt, laeuft die preisgesteuerte Betriebsweise
     (``betrieb.py``) mit den Marktpreisen aus ``marktpreisprofil`` bzw. der CSV.
     """
-    if not isinstance(config, ToolConfig):
+    if isinstance(config, (str, os.PathLike)):  # sonst ist es schon eine Config (auch nach einem Modul-Reload in Streamlit)
         config = load_config(config)
     config = wende_referenzjahr_an(config)
 

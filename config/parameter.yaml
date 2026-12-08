@@ -7,7 +7,7 @@
 # Betriebsweise: ist der Block "ppa" gesetzt, gilt der PPA-Betrieb; ohne "ppa" laeuft die
 # preisgesteuerte Betriebsweise aus "steuerung" (ENTSO-E-Preise, Token in ENTSOE_API_KEY).
 
-projektname: "Direktanschluss Windpark an Waermeerzeuger (Parameterbeispiel)"
+projektname: "Direktanschluss Windpark an Wärmeerzeuger (Parameterbeispiel)"
 
 # Referenzjahr: ein Jahr fuer Wetter und Markt (ERA5-Wind, ERA5-Temperatur der Waermelast,
 # Auswahl des Jahres aus mehrjaehrigen Wind-/Preis-CSV).
@@ -100,12 +100,6 @@ wirtschaft:
 
 regulatorik:
   netzentgeltbefreiung_direktanschluss: true   # false: auch der Direktstrom zahlt Netzentgelt
-
-fossile_referenz:
-  aktiv: true
-  wirkungsgrad_kessel: 0.9
-  brennstoffpreis_eur_pro_mwh: 70
-  capex_eur: 250000
 
 # Preisgesteuerte Direktleitung (nur wirksam ohne Block "ppa"): nur bei Marktpreis <= Schwelle
 # (negativ/sehr niedrig), ausser der Speicher ist fast leer und es wird Waerme gebraucht (Notbetrieb).
