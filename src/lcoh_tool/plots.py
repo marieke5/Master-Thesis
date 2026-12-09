@@ -1,17 +1,17 @@
-"""Plots zum Betrieb: Windstrom, Waermepumpe, Elektrodenkessel und Netzbezug.
+"""Plots zum Betrieb: Windstrom, Wärmepumpe, Elektrodenkessel und Netzbezug.
 
 Erzeugt aus einem Projektlauf (preisgesteuerte Betriebsweise) drei Bilder:
 
-* ``betrieb_jahr.png``  - Monatssummen: Windstromerzeugung und Strombedarf der Waermeerzeuger
-  nach Quelle (Direktleitung/Netz) sowie Waermeerzeugung nach Erzeuger.
-* ``betrieb_woche.png`` - eine Woche stuendlich: Windleistung, Strombezug je Erzeuger und
+* ``betrieb_jahr.png``  - Monatssummen: Windstromerzeugung und Strombedarf der Wärmeerzeuger
+  nach Quelle (Direktleitung/Netz) sowie Wärmeerzeugung nach Erzeuger.
+* ``betrieb_woche.png`` - eine Woche stündlich: Windleistung, Strombezug je Erzeuger und
   Quelle, Speicherstand und Marktpreis (mit Preisschwelle).
 
 Aufruf:
     python -m lcoh_tool.plots --config config/parameter.yaml --ausgabe plots
     python -m lcoh_tool.plots --config ... --woche 2023-01-09     # Startdatum der Woche
 
-Ohne ``--woche`` wird die Woche mit der hoechsten Waermelast gezeigt. Benoetigt matplotlib.
+Ohne ``--woche`` wird die Woche mit der höchsten Wärmelast gezeigt. Benötigt matplotlib.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def pruefe_bilanz(bilanz: pd.DataFrame) -> None:
 
 
 def monatsdaten(bilanz: pd.DataFrame) -> pd.DataFrame:
-    """Monatssummen in MWh (Strom und Waerme)."""
+    """Monatssummen in MWh (Strom und Wärme)."""
     b = bilanz
     m = pd.DataFrame(
         {
@@ -78,7 +78,7 @@ def monatsdaten(bilanz: pd.DataFrame) -> pd.DataFrame:
 
 
 def kennzahlen_text(bilanz: pd.DataFrame) -> dict[str, float]:
-    """Jahressummen und Betriebsstunden fuer Beschriftung/Ausgabe."""
+    """Jahressummen und Betriebsstunden für Beschriftung/Ausgabe."""
     b = bilanz
     return {
         "wind_mwh": b["erzeugung_kwh"].sum() / 1000,
@@ -123,12 +123,12 @@ def plot_jahr(bilanz: pd.DataFrame, pfad: Path) -> Path:
 def waehle_woche(bilanz: pd.DataFrame, start: str | None) -> pd.DataFrame:
     if start is not None:
         beginn = pd.Timestamp(start)
-    else:  # Woche mit der hoechsten Waermelast
+    else:  # Woche mit der höchsten Wärmelast
         wochen = bilanz["waermelast_kwh"].resample("W-MON", closed="left", label="left").sum()
         beginn = wochen.idxmax()
     woche = bilanz.loc[beginn: beginn + pd.Timedelta(days=7) - pd.Timedelta(hours=1)]
     if woche.empty:
-        raise ValueError(f"Keine Daten fuer die Woche ab {beginn.date()}.")
+        raise ValueError(f"Keine Daten für die Woche ab {beginn.date()}.")
     return woche
 
 
@@ -179,7 +179,7 @@ def plot_woche(bilanz: pd.DataFrame, pfad: Path, schwelle_eur_mwh: float | None 
 
 
 def plot_speicher(bilanz: pd.DataFrame, pfad: Path, start: str | None = None) -> Path:
-    """Be- und Entladen des Waermespeichers: Jahr (Tagesstand, Monatssummen) und eine Woche."""
+    """Be- und Entladen des Wärmespeichers: Jahr (Tagesstand, Monatssummen) und eine Woche."""
     plt = _plt()
     import matplotlib.dates as mdates
     from matplotlib.ticker import FuncFormatter
@@ -188,7 +188,7 @@ def plot_speicher(bilanz: pd.DataFrame, pfad: Path, start: str | None = None) ->
     b = bilanz
     fig, (a1, a2, a3, a4) = plt.subplots(4, 1, figsize=(10, 11.5), constrained_layout=True,
                                          gridspec_kw={"height_ratios": [1, 1, 1, 1]})
-    # 1) Fuellstand ueber das Jahr: Tagesmittel mit Spanne Min-Max
+    # 1) Füllstand über das Jahr: Tagesmittel mit Spanne Min-Max
     tag = b["speicherstand_kwh"].resample("D")
     a1.fill_between(tag.min().index, tag.min(), tag.max(), color=FARBEN["speicher"], alpha=0.25, linewidth=0)
     a1.plot(tag.mean().index, tag.mean(), color=FARBEN["speicher"], linewidth=1.6)
@@ -211,7 +211,7 @@ def plot_speicher(bilanz: pd.DataFrame, pfad: Path, start: str | None = None) ->
     a2.legend(loc="upper left", fontsize=9)
     a2.set_ylim(top=max(lade.max(), entl.max(), 1) * 1.35)
 
-    # 3) + 4) eine Woche stuendlich
+    # 3) + 4) eine Woche stündlich
     w = waehle_woche(b, start)
     a3.bar(w.index, w["waerme_in_speicher_kwh"], width=1 / 24, color=FARBEN["beladung"], label="Beladung")
     a3.bar(w.index, -w["waerme_aus_speicher_kwh"], width=1 / 24, color=FARBEN["entladung"], label="Entladung")
@@ -234,9 +234,9 @@ def plot_speicher(bilanz: pd.DataFrame, pfad: Path, start: str | None = None) ->
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Betriebs-Plots (Wind, Waermepumpe, Kessel, Netz)")
+    parser = argparse.ArgumentParser(description="Betriebs-Plots (Wind, Wärmepumpe, Kessel, Netz)")
     parser.add_argument("--config", required=True)
-    parser.add_argument("--ausgabe", default="plots", help="Zielordner fuer die PNG-Dateien")
+    parser.add_argument("--ausgabe", default="plots", help="Zielordner für die PNG-Dateien")
     parser.add_argument("--woche", default=None, help="Startdatum der Woche, z. B. 2023-01-09")
     args = parser.parse_args()
 

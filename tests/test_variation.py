@@ -13,7 +13,7 @@ def test_variation_liefert_zeile_je_kombination_und_skaliert_capex():
     assert len(tabelle) == 4
     assert set(tabelle["speicher_kwh"]) == {2000, 8000}
     assert (tabelle["lcoh_eur_mwh"] > 0).all()
-    # groesserer Speicher -> hoehere Kapitalkosten bei gleicher Schwelle (capex linear)
+    # größerer Speicher -> höhere Kapitalkosten bei gleicher Schwelle (capex linear)
     a = tabelle[(tabelle.speicher_kwh == 2000) & (tabelle.schwelle_eur_mwh == 0)]
     b = tabelle[(tabelle.speicher_kwh == 8000) & (tabelle.schwelle_eur_mwh == 0)]
     assert a.index[0] != b.index[0]
@@ -31,7 +31,7 @@ def test_direktstrompreis_variation_und_breakeven():
 
     tabelle = variiere(steuerung_config(), [2000], [0], direktstrompreise_eur_mwh=[0, 50, 100])
     assert list(tabelle["direktstrompreis_eur_mwh"]) == [0, 50, 100]
-    # teurerer Direktstrom -> hoehere LCOH der Direktleitung
+    # teurerer Direktstrom -> höhere LCOH der Direktleitung
     assert tabelle["lcoh_eur_mwh"].is_monotonic_increasing
     assert tabelle["vorteil_vs_netzbezug_eur_mwh"].is_monotonic_decreasing
 

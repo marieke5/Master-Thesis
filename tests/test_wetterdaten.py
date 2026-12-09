@@ -11,14 +11,14 @@ def test_alte_wetterquellen_werden_abgelehnt_und_era5_toleriert(tmp_path):
 
     basis = (Path(__file__).parents[1] / "config" / "parameter.yaml").read_text(encoding="utf-8")
     ok = tmp_path / "ok.yaml"
-    ok.write_text(basis, encoding="utf-8")  # enthaelt kein wetterquelle-Feld
+    ok.write_text(basis, encoding="utf-8")  # enthält kein wetterquelle-Feld
     assert load_config(ok).windpark.windpowerlib.anlagentyp
     alt = tmp_path / "alt.yaml"
     alt.write_text(basis.replace("    anlagentyp:", "    wetterquelle: era5\n    anlagentyp:"), encoding="utf-8")
     assert load_config(alt).windpark.windpowerlib is not None
     falsch = tmp_path / "falsch.yaml"
     falsch.write_text(basis.replace("    anlagentyp:", "    wetterquelle: open_meteo\n    anlagentyp:"), encoding="utf-8")
-    with pytest.raises(ValueError, match="nicht mehr unterstuetzt"):
+    with pytest.raises(ValueError, match="nicht mehr unterstützt"):
         load_config(falsch)
 
 

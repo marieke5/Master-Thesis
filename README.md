@@ -176,96 +176,98 @@ gespeichert. Ist die Datei da, braucht der Lauf weder Token noch Internet.
 rechnet jedes Referenzjahr einzeln (Wind, Temperatur, ENTSO-E-Preise des Jahres) und zeigt
 LCOH, Vorteil der Direktleitung und Break-even je Jahr sowie Mittel/Min/Max. Neue Jahre
 laden ERA5 und ENTSO-E nach (einige Minuten je Jahr), danach kommt alles aus dem Cache.
-Fuer DE_LU gibt es Preise erst ab 1.10.2018; davor holt das Tool automatisch die
-Vorgaengerzone DE_AT_LU (2018 beide kombiniert). Jahre mit Fehler werden uebersprungen.
+Für DE_LU gibt es Preise erst ab 1.10.2018; davor holt das Tool automatisch die
+Vorgängerzone DE_AT_LU (2018 beide kombiniert). Jahre mit Fehler werden übersprungen.
 
 ### WindPRO-Zeitreihe als Erzeugungsprofil
 
 Die WindPRO-Textdatei ("Time Variation", Semikolon, Dezimalkomma) wird direkt gelesen, ohne
 Umformatieren: `windpark.quelle: csv`, `erzeugungsprofil_pfad: data/<Datei>.txt` und
 `windpro_block: gesamt` (alle WEA) oder `je_wea` (eine WEA). Die Datei darf mehrere Jahre
-enthalten; das `referenzjahr` waehlt das Jahr. WindPRO beschriftet Stunden mit dem Ende
-(01:00 = 00-01 Uhr); das Tool setzt auf den Stundenbeginn zurueck. Fuer die ERA5-Temperatur
-der Waermelast (lpagg) dann `breitengrad`/`laengengrad` im Block `lpagg` setzen, weil es keinen
+enthalten; das `referenzjahr` wählt das Jahr. WindPRO beschriftet Stunden mit dem Ende
+(01:00 = 00-01 Uhr); das Tool setzt auf den Stundenbeginn zurück. Für die ERA5-Temperatur
+der Wärmelast (lpagg) dann `breitengrad`/`laengengrad` im Block `lpagg` setzen, weil es keinen
 `windpowerlib`-Block mehr gibt.
 
 ### Direktstrompreis variieren
 
 `python -m lcoh_tool.variation --config ... --speicher 20000 --schwellen 40 --capex-pro-kwh 3 --direktstrompreise 20 40 60 80`
 bewertet den Windstrom zu festen Preisen (statt Marktpreis) und nennt den Direktstrompreis,
-bis zu dem sich die Direktleitung bei den angesetzten Leitungskosten gegenueber reinem
+bis zu dem sich die Direktleitung bei den angesetzten Leitungskosten gegenüber reinem
 Netzbezug lohnt.
 
 ### Plots zum Betrieb
 
 `python -m lcoh_tool.plots --config config/parameter.yaml --ausgabe plots`
-schreibt `betrieb_jahr.png` (Monatssummen: Windstrom, Strombedarf von Waermepumpe und
-Elektrodenkessel aus Direktleitung bzw. Netz) und `betrieb_woche.png` (eine Woche stuendlich:
+schreibt `betrieb_jahr.png` (Monatssummen: Windstrom, Strombedarf von Wärmepumpe und
+Elektrodenkessel aus Direktleitung bzw. Netz) und `betrieb_woche.png` (eine Woche stündlich:
 Windleistung, Strombezug je Erzeuger und Quelle, Speicherstand, Marktpreis mit Preisschwelle)
-und `betrieb_speicher.png` (Fuellstand, Be- und Entladen des Waermespeichers: Jahr, Monate, Woche).
-`--woche 2023-01-09` waehlt die Woche, sonst die mit der hoechsten Waermelast. Braucht matplotlib
+und `betrieb_speicher.png` (Füllstand, Be- und Entladen des Wärmespeichers: Jahr, Monate, Woche).
+`--woche 2023-01-09` wählt die Woche, sonst die mit der höchsten Wärmelast. Braucht matplotlib
 (`pip install matplotlib`, kommt mit lpagg ohnehin mit).
 
-### PPA-Betrieb: drei Faelle vergleichen
+### PPA-Betrieb: drei Fälle vergleichen
 
 Mit dem Block `ppa` in der Config (fester PPA-Preis, pay-as-consumed) vergleicht das Tool
-(1) Netzbezug ohne PPA, (2) PPA ueber das Netz, (3) PPA mit Direktleitung. Betrieb und
-PPA-Preis sind in (2) und (3) gleich: Windstrom wird genutzt, wann immer er verfuegbar ist
-(Preisschwelle und Marktpreisreihe entfallen, kein ENTSO-E-Token noetig). Unterschied:
-(2) zahlt auf den PPA-Strom Netzentgelt, `wirtschaft.abgaben_eur_pro_mwh`, Sleeving
-(`ppa.sleeving_eur_pro_mwh`) und Leistungspreis, hat aber keine Leitungskosten; (3) zahlt nur
+(1) Netzbezug ohne PPA, (2) PPA über das Netz, (3) PPA mit Direktleitung. Betrieb und
+PPA-Preis sind in (2) und (3) gleich: Windstrom wird genutzt, wann immer er verfügbar ist
+(Preisschwelle und Marktpreisreihe entfallen, kein ENTSO-E-Token nötig). Unterschied:
+(2) zahlt auf den PPA-Strom Netzentgelt, `wirtschaft.abgaben_eur_pro_mwh` und
+Leistungspreis, hat aber keine Leitungskosten; (3) zahlt nur
 `ppa.abgaben_direktleitung_eur_pro_mwh` (z. B. Stromsteuer) und die Leitung
 (`capex_anschluss_eur`). Der Break-even der Leitungskosten bezieht sich auf Fall 2.
-`ppa.vergleichswert_eur_pro_mwh` (Stromgestehungskosten/Marktwert der WEA) loest einen Hinweis
+`ppa.vergleichswert_eur_pro_mwh` (Stromgestehungskosten/Marktwert der WEA) löst einen Hinweis
 aus, wenn der PPA-Preis darunter liegt. Die Variation des PPA-Preises:
 `python -m lcoh_tool.variation ... --direktstrompreise 40 50 60 70`.
-Vereinfachung: Beladung des Speichers laeuft mit voller Leistung; in Fall 2 zaehlt sie zur
+Vereinfachung: Beladung des Speichers läuft mit voller Leistung; in Fall 2 zählt sie zur
 Netzspitze (Leistungspreis) und kann diesen Fall verteuern.
 
-### Ladeleistung des Speichers und Verfuegbarkeit der WEA
+### Ladeleistung des Speichers und Verfügbarkeit der WEA
 
-* `speicher.max_ladeleistung_kw` (thermisch) begrenzt die Beladung zusaetzlich zur Lastdeckung.
-  Im PPA-Betrieb laedt ausschliesslich die Waermepumpe den Speicher; der Elektrodenkessel deckt nur
-  die aktuelle Last. Das verhindert unrealistische Netzspitzen (Leistungspreis) im Fall "PPA ueber das Netz".
-* `windpark.verfuegbarkeit` (0..1), `ausfall_dauer_h`, `ausfall_seed`: Ausfaelle der WEA als
-  Bloecke zufaellig, aber reproduzierbar auf Null setzen. Nur ansetzen, wenn der Ertrag (z. B. WindPRO)
-  keine Verfuegbarkeit enthaelt. Erst durch Ausfaelle entsteht Netzbezug mit Direktleitung; ein Speicher
-  ueberbrueckt kurze Ausfaelle.
+* `speicher.max_ladeleistung_kw` (thermisch) begrenzt die Beladung zusätzlich zur Lastdeckung.
+  Im PPA-Betrieb lädt ausschließlich die Wärmepumpe den Speicher; der Elektrodenkessel deckt nur
+  die aktuelle Last. Das verhindert unrealistische Netzspitzen (Leistungspreis) im Fall "PPA über das Netz".
+* `windpark.verfuegbarkeit` (0..1), `ausfall_dauer_h`, `ausfall_seed`: Ausfälle der WEA als
+  Blöcke zufällig, aber reproduzierbar auf Null setzen. Nur ansetzen, wenn der Ertrag (z. B. WindPRO)
+  keine Verfügbarkeit enthält. Erst durch Ausfälle entsteht Netzbezug mit Direktleitung; ein Speicher
+  überbrückt kurze Ausfälle.
 
-### Waermepumpe: Ausfaelle und COP
+### Wärmepumpe: Ausfälle und COP
 
-* `waermepumpe.verfuegbarkeit` (0..1), `ausfall_dauer_h`, `ausfall_seed`: Ausfaelle als zufaellige,
-  reproduzierbare Bloecke, in denen die WP keine Leistung hat (eine getrennte Wartungsangabe gibt es nicht).
+* `waermepumpe.verfuegbarkeit` (0..1), `ausfall_dauer_h`, `ausfall_seed`: Ausfälle als zufällige,
+  reproduzierbare Blöcke, in denen die WP keine Leistung hat (eine getrennte Wartungsangabe gibt es nicht).
 * `waermepumpe.cop_modus`: `konstant` (COP = `jazl`) oder `temperaturabhaengig`: COP je Stunde nach
   `COP = guetegrad * (T_vorlauf + 273,15) / (T_vorlauf - T_aussen)`, begrenzt auf `cop_min`..`cop_max`.
-  Die Aussentemperatur kommt aus ERA5 (2 m Lufttemperatur, Referenzjahr) am WP-Standort
+  Die Außentemperatur kommt aus ERA5 (2 m Lufttemperatur, Referenzjahr) am WP-Standort
   (`waermepumpe.breitengrad/laengengrad`, sonst Windpark). Kennzahl: wärmegewichteter mittlerer COP.
 * In Ausfallstunden springen Elektrodenkessel, Speicher und Netz ein; die Referenz "Netzbezug ohne PPA"
   nutzt dieselben Ausfallstunden. Kennzahl: `wp_ausfall_stunden`.
 
 ### Netzstrompreis
 
-Es gilt ein fester Wert (`wirtschaft.netzstrompreis_eur_pro_mwh`), in der Maske im Tab Strombezug.
-Die drei Strompreisszenarien (best/realistisch/worst) und die Preis-Sensitivitaet sind entfallen.
-Alte Configs mit `strompreisszenarien` werden weiter gelesen (der aktive Wert wird uebernommen).
+Der Preis des Netzstroms ist wählbar (Tab Strombezug, Block Netzbezug): `wirtschaft.netzstrom_modus: fest` nutzt einen festen Wert
+(`wirtschaft.netzstrompreis_eur_pro_mwh`, PPA), `markt` bewertet Rückfallstrom und Referenz stündlich zum ENTSO-E-Day-Ahead-Preis
+plus `wirtschaft.netzstrom_aufschlag_eur_pro_mwh`.
+Die drei Strompreisszenarien (best/realistisch/worst) und die Preis-Sensitivität sind entfallen.
+Alte Configs mit `strompreisszenarien` werden weiter gelesen (der aktive Wert wird übernommen).
 
-### Streamlit-Oberflaeche
+### Streamlit-Oberfläche
 
 Start: `pip install -e ".[gui]"` (und bei Bedarf `.[wind]`, `.[lpagg]`), dann `streamlit run app.py`.
 
 * **Zwei Seiten:** *Eingabe* (alle Parameter) und *Ergebnis* (Kennzahlen, Fallvergleich,
   Zeitreihen, CSV-Download). "Berechnen" (Tab Strombezug, ganz unten) wechselt automatisch auf die Ergebnisseite.
-* **Eine Config:** Grundlage ist `config/parameter.yaml` (vollstaendig, Platzhalterwerte); es gibt keine Config-Auswahl.
-* **Karte (Tab Standort):** Windpark und Waermenetz als Marker; die Pins lassen sich per Drag and Drop verschieben (der Kartenausschnitt bleibt dabei gleich); alternativ die Koordinaten eingeben. Ein Klick auf die Karte setzt nichts mehr.
+* **Eine Config:** Grundlage ist `config/parameter.yaml` (vollständig, Platzhalterwerte); es gibt keine Config-Auswahl.
+* **Karte (Tab Standort):** Windpark und Wärmenetz als Marker; die Pins lassen sich per Drag and Drop verschieben (der Kartenausschnitt bleibt dabei gleich); alternativ die Koordinaten eingeben. Ein Klick auf die Karte setzt nichts mehr.
   Angezeigt wird die Luftlinie.
-  Der Windpark-Standort steuert das ERA5-Wetter fuer windpowerlib, der Waermenetz-Standort die ERA5-Temperatur
-  fuer lpagg.
-* **Uploads:** CSV-Wind- und Waermelast brauchen einen Upload; ohne Upload erscheint eine Fehlermeldung, es wird kein Beispielprofil verwendet.
-* **Wetterquelle:** fest ERA5 (Wind und Waermelast-Temperatur), in der Maske nicht aenderbar.
-* **WEA-Auswahl:** Mit Quelle windpowerlib waehlt man den Anlagentyp aus der windpowerlib-Datenbank
-  (`wea_katalog.py`); Nennleistung, Rotordurchmesser und die angebotenen Nabenhoehen erscheinen automatisch.
-* **lpagg-Gebaeude:** Bei der Waermelast-Quelle lpagg pflegt man die Gebaeude in einer Tabelle
-  (Typ, Anzahl, Heizwaerme je Gebaeude, Personen, Wohneinheiten, sigma) plus Wetterquelle, Kalenderjahr, Bundesland.
+  Der Windpark-Standort steuert das ERA5-Wetter für windpowerlib, der Wärmenetz-Standort die ERA5-Temperatur
+  für lpagg.
+* **Uploads:** CSV-Wind- und Wärmelast brauchen einen Upload; ohne Upload erscheint eine Fehlermeldung, es wird kein Beispielprofil verwendet.
+* **Wetterquelle:** fest ERA5 (Wind und Wärmelast-Temperatur), in der Maske nicht änderbar.
+* **WEA-Auswahl:** Mit Quelle windpowerlib wählt man den Anlagentyp aus der windpowerlib-Datenbank
+  (`wea_katalog.py`); Nennleistung, Rotordurchmesser und die angebotenen Nabenhöhen erscheinen automatisch.
+* **lpagg-Gebäude:** Bei der Wärmelast-Quelle lpagg pflegt man die Gebäude in einer Tabelle
+  (Typ, Anzahl, Heizwärme je Gebäude, Personen, Wohneinheiten, sigma) plus Wetterquelle, Kalenderjahr, Bundesland.
 
 ### Gemeinsamer Server: Daten vorladen (Cache)
 
@@ -279,17 +281,17 @@ python -m lcoh_tool.wetter_vorladen --jahre 2023 --gebiet deutschland --marktpre
 ```
 
 - ERA5 wird je Monat und nacheinander als Gebiet geladen (`data/wetter_raster/era5_raster_<jahr>.nc`, ca. 0,25°-Raster).
-  Ein Abbruch ist unkritisch, fertige Monate werden uebersprungen. Die Dauer haengt von der CDS-Warteschlange ab.
-- Das Tool nimmt fuer jeden Standort den naechsten Gitterpunkt aus dem Raster (Standorte in derselben 0,25°-Zelle teilen sich die Daten).
+  Ein Abbruch ist unkritisch, fertige Monate werden übersprungen. Die Dauer hängt von der CDS-Warteschlange ab.
+- Das Tool nimmt für jeden Standort den nächsten Gitterpunkt aus dem Raster (Standorte in derselben 0,25°-Zelle teilen sich die Daten).
 - Reihenfolge beim Rechnen: Punkt-Cache (CSV) → Raster → Live-Abruf.
 - Servermodus ohne Live-Abrufe: Umgebungsvariable `LCOH_NUR_CACHE=1`. Fehlen Daten, erscheint eine klare Meldung.
-- Marktpreise: `--marktpreise` laedt ENTSO-E nach `data/marktpreise_<jahr>.csv` (einmal Token in `ENTSOE_API_KEY`).
-- Lizenzbedingungen von ERA5 und ENTSO-E fuer die gemeinsame Nutzung bitte pruefen; die Cache-Dateien gehoeren nicht ins Git.
+- Marktpreise: `--marktpreise` lädt ENTSO-E nach `data/marktpreise_<jahr>.csv` (einmal Token in `ENTSOE_API_KEY`).
+- Lizenzbedingungen von ERA5 und ENTSO-E für die gemeinsame Nutzung bitte prüfen; die Cache-Dateien gehören nicht ins Git.
 
-### PDF-Uebersicht
+### PDF-Übersicht
 
-Auf der Ergebnisseite erzeugt die App mit **Uebersicht als PDF** zwei A4-Seiten: Kernergebnis (LCOH je Fall,
-Break-even), die wichtigsten Eingaben (Windpark, Waermebedarf, Technik,
-Strombezug, Kosten), Kennzahlen, Hinweise und Diagramme (Monatssummen, Speicherfuellstand).
+Auf der Ergebnisseite erzeugt die App mit **Übersicht als PDF** zwei A4-Seiten: Kernergebnis (LCOH je Fall,
+Break-even), die wichtigsten Eingaben (Windpark, Wärmebedarf, Technik,
+Strombezug, Kosten), Kennzahlen, Hinweise und Diagramme (Monatssummen, Speicherfüllstand).
 Braucht `reportlab` und `matplotlib` (`pip install reportlab matplotlib` oder `pip install -e ".[gui]"`).
 Der Code steht in `src/lcoh_tool/bericht.py`.

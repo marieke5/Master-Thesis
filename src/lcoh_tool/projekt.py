@@ -1,8 +1,8 @@
 """Gesamtablauf der Berechnung als wiederverwendbare Funktion.
 
-``berechne_projekt`` fuehrt alle Schritte (Config laden, Profile einlesen,
-Bilanz, LCOH) aus und gibt die Ergebnisse als Objekt zurueck - ohne etwas
-auszugeben. So koennen die CLI (``main.py``) und eine spaetere GUI dieselbe
+``berechne_projekt`` führt alle Schritte (Config laden, Profile einlesen,
+Bilanz, LCOH) aus und gibt die Ergebnisse als Objekt zurück - ohne etwas
+auszugeben. So können die CLI (``main.py``) und eine spätere GUI dieselbe
 Rechnung nutzen und jeweils auf ihre Art darstellen.
 """
 
@@ -18,7 +18,7 @@ from lcoh_tool.betrieb import berechne_bilanz_preisgesteuert
 from lcoh_tool.bilanz import berechne_bilanz
 from lcoh_tool.verfuegbarkeit import wende_verfuegbarkeit_an
 from lcoh_tool.cop import cop_reihe
-from lcoh_tool.config import ToolConfig, load_config
+from lcoh_tool.config import SteuerungConfig, ToolConfig, load_config
 from lcoh_tool.erzeugungsprofil import load_erzeugungsprofil
 from lcoh_tool.waermebedarf import (
     GebaeudeLastparameter,
@@ -31,7 +31,7 @@ from lcoh_tool.wirtschaftlichkeit import LCOHErgebnis, berechne_lcoh
 
 @dataclass
 class Kennzahlen:
-    """Kennzahlen zur Plausibilitaetspruefung eines Laufs (Stundenwerte = kW)."""
+    """Kennzahlen zur Plausibilitätsprüfung eines Laufs (Stundenwerte = kW)."""
 
     erzeugung_mwh: float
     erzeugung_spitze_kw: float
@@ -52,8 +52,8 @@ class Kennzahlen:
     direktstrom_kosten_eur: float = 0.0
     direktstrom_durchschnittspreis_eur_mwh: float = 0.0  # mengengewichtet
     deckungsluecke_mwh: float = 0.0
-    wp_ausfall_stunden: int = 0  # Stunden ohne Waermepumpe (Ausfaelle)
-    cop_mittel: float = 0.0  # waermegewichteter mittlerer COP (Jahresarbeitszahl der WP)
+    wp_ausfall_stunden: int = 0  # Stunden ohne Wärmepumpe (Ausfälle)
+    cop_mittel: float = 0.0  # wärmegewichteter mittlerer COP (Jahresarbeitszahl der WP)
 
 
 @dataclass
@@ -69,7 +69,7 @@ class ProjektErgebnis:
 
 
 def berechne_kennzahlen(bilanz: pd.DataFrame, config: ToolConfig) -> Kennzahlen:
-    """Kennzahlen und Hinweise, mit denen sich ein Lauf auf Plausibilitaet pruefen laesst."""
+    """Kennzahlen und Hinweise, mit denen sich ein Lauf auf Plausibilität prüfen lässt."""
     erzeugung = bilanz["erzeugung_kwh"]
     strombedarf = bilanz["strombedarf_wp_kwh"]
     waermelast = bilanz["waermelast_kwh"]
@@ -85,14 +85,14 @@ def berechne_kennzahlen(bilanz: pd.DataFrame, config: ToolConfig) -> Kennzahlen:
     gesteuert = config.steuerung is not None and "direktleitung_aktiv" in bilanz
     if rueckfall_stunden == 0 and not gesteuert:
         hinweise.append(
-            "Kein Rueckfallstrom: Die LCOH haengt damit nicht vom Netzstrompreis ab "
+            "Kein Rückfallstrom: Die LCOH hängt damit nicht vom Netzstrompreis ab "
             "(Direktstrom kostet im Modell derzeit nichts)."
         )
     installiert_kw = config.waermepumpe.nennleistung_kw + config.backup.nennleistung_kw
     if not gesteuert and waermelast.max() > installiert_kw:
         hinweise.append(
-            f"Die Waermespitzenlast ({waermelast.max():.0f} kW) liegt ueber den installierten "
-            f"Leistungen von Waermepumpe + Backup ({installiert_kw:.0f} kW); Leistungsgrenzen "
+            f"Die Wärmespitzenlast ({waermelast.max():.0f} kW) liegt über den installierten "
+            f"Leistungen von Wärmepumpe + Backup ({installiert_kw:.0f} kW); Leistungsgrenzen "
             "werden in der Bilanz noch nicht angewendet."
         )
 
@@ -112,7 +112,7 @@ def berechne_kennzahlen(bilanz: pd.DataFrame, config: ToolConfig) -> Kennzahlen:
         )
         if luecke_mwh > 0:
             hinweise.append(
-                f"{luecke_mwh:,.0f} MWh Waerme bleiben ungedeckt: Leistung von Waermepumpe + "
+                f"{luecke_mwh:,.0f} MWh Wärme bleiben ungedeckt: Leistung von Wärmepumpe + "
                 "Backup bzw. Speicher reichen zeitweise nicht aus."
             )
         ppa = config.ppa
@@ -120,18 +120,18 @@ def berechne_kennzahlen(bilanz: pd.DataFrame, config: ToolConfig) -> Kennzahlen:
                 and ppa.preis_eur_pro_mwh < ppa.vergleichswert_eur_pro_mwh:
             hinweise.append(
                 f"Der PPA-Preis ({ppa.preis_eur_pro_mwh:g} EUR/MWh) liegt unter dem Vergleichswert der WEA "
-                f"({ppa.vergleichswert_eur_pro_mwh:g} EUR/MWh): Fuer den Windpark waere der PPA unattraktiv."
+                f"({ppa.vergleichswert_eur_pro_mwh:g} EUR/MWh): Für den Windpark wäre der PPA unattraktiv."
             )
         if bilanz["direktleitung_aktiv"].sum() == 0:
             hinweise.append(
-                "Die Direktleitung wurde nie genutzt: Preisschwelle oder Preisreihe pruefen."
+                "Die Direktleitung wurde nie genutzt: Preisschwelle oder Preisreihe prüfen."
             )
 
     if "wp_betriebsbereit" in bilanz:
         extra["wp_ausfall_stunden"] = int((~bilanz["wp_betriebsbereit"]).sum())
         if extra["wp_ausfall_stunden"] > 0:
             hinweise.append(
-                f"Waermepumpe faellt in {extra['wp_ausfall_stunden']} Stunden aus: "
+                f"Wärmepumpe fällt in {extra['wp_ausfall_stunden']} Stunden aus: "
                 "Kessel, Speicher und Netz springen ein."
             )
 
@@ -157,10 +157,10 @@ def berechne_kennzahlen(bilanz: pd.DataFrame, config: ToolConfig) -> Kennzahlen:
 def gleiche_jahr_an(profil: pd.Series, ziel: pd.Series) -> pd.Series:
     """Verschiebt ein Ein-Jahres-Profil auf das Kalenderjahr von ``ziel``.
 
-    Die Bilanz gleicht Profile ueber ihre Zeitstempel ab. Haben Erzeugung (z. B.
-    Wetterjahr 2023) und Waermelast (z. B. Jahr 2027) verschiedene Jahre, gaebe
-    es keine Ueberschneidung. Daher wird das Profil auf das Jahr der Waermelast
-    gelegt (gleicher Tag und gleiche Stunde). Ein 29. Februar entfaellt dabei,
+    Die Bilanz gleicht Profile über ihre Zeitstempel ab. Haben Erzeugung (z. B.
+    Wetterjahr 2023) und Wärmelast (z. B. Jahr 2027) verschiedene Jahre, gäbe
+    es keine Überschneidung. Daher wird das Profil auf das Jahr der Wärmelast
+    gelegt (gleicher Tag und gleiche Stunde). Ein 29. Februar entfällt dabei,
     wenn das Zieljahr kein Schaltjahr ist.
     """
     jahre_profil = profil.index.year.unique()
@@ -173,28 +173,28 @@ def gleiche_jahr_an(profil: pd.Series, ziel: pd.Series) -> pd.Series:
 
 
 def waehle_jahr(profil: pd.Series, jahr: int | None, name: str) -> pd.Series:
-    """Stellt sicher, dass ein Profil genau ein Jahr enthaelt.
+    """Stellt sicher, dass ein Profil genau ein Jahr enthält.
 
-    Enthaelt es mehrere Jahre, wird ``jahr`` (Referenzjahr) ausgewaehlt; ohne Referenzjahr
+    Enthält es mehrere Jahre, wird ``jahr`` (Referenzjahr) ausgewählt; ohne Referenzjahr
     gibt es einen Fehler, damit nicht still mit einem falschen Zeitraum gerechnet wird.
-    Ein Profil mit nur einem Jahr bleibt unveraendert (egal, welches Jahr es ist).
+    Ein Profil mit nur einem Jahr bleibt unverändert (egal, welches Jahr es ist).
     """
     jahre = sorted(profil.index.year.unique())
     if len(jahre) <= 1:
         return profil
     if jahr is None:
         raise ValueError(
-            f"{name} enthaelt mehrere Jahre {jahre}: bitte ein 'referenzjahr' in der Config setzen."
+            f"{name} enthält mehrere Jahre {jahre}: bitte ein 'referenzjahr' in der Config setzen."
         )
     if jahr not in jahre:
-        raise ValueError(f"{name} enthaelt das Referenzjahr {jahr} nicht (vorhanden: {jahre}).")
+        raise ValueError(f"{name} enthält das Referenzjahr {jahr} nicht (vorhanden: {jahre}).")
     return profil[profil.index.year == jahr]
 
 
 def wende_referenzjahr_an(config: ToolConfig) -> ToolConfig:
-    """Uebertraegt das Referenzjahr auf Windpark-Wetter (windpowerlib) und lpagg-Wetterjahr.
+    """Überträgt das Referenzjahr auf Windpark-Wetter (windpowerlib) und lpagg-Wetterjahr.
 
-    Gibt eine Kopie zurueck; ohne Referenzjahr bleibt die Config unveraendert.
+    Gibt eine Kopie zurück; ohne Referenzjahr bleibt die Config unverändert.
     """
     if config.referenzjahr is None:
         return config
@@ -223,7 +223,7 @@ def lade_erzeugung(config: ToolConfig) -> pd.Series:
 
 
 def lade_waermelast(config: ToolConfig) -> pd.Series:
-    """Waermelast: CSV (Pfad/Upload) vor lpagg vor Jahreswert-Platzhalter."""
+    """Wärmelast: CSV (Pfad/Upload) vor lpagg vor Jahreswert-Platzhalter."""
     bedarf = config.waermebedarf
     if bedarf.waermelast_pfad:
         return load_waermebedarf(bedarf.waermelast_pfad)
@@ -246,14 +246,14 @@ def lade_waermelast(config: ToolConfig) -> pd.Series:
         )
         return lastverteilung_platzhalter(parameter)
     raise ValueError(
-        "Keine Waermelast-Quelle in der Config: waermelast_pfad, lpagg oder "
+        "Keine Wärmelast-Quelle in der Config: waermelast_pfad, lpagg oder "
         "jahreswaermebedarf_mwh setzen."
     )
 
 
 def lade_marktpreisreihe(config: ToolConfig) -> pd.Series:
     """Day-Ahead-Preise des ``referenzjahr`` von ENTSO-E (mit Cache, siehe marktpreise_abruf)."""
-    st = config.steuerung
+    st = config.steuerung or SteuerungConfig()
     if config.referenzjahr is None:
         raise ValueError("Die Marktpreise kommen von ENTSO-E und brauchen ein referenzjahr.")
     from lcoh_tool.marktpreise_abruf import lade_preise_mit_cache
@@ -267,13 +267,13 @@ def berechne_projekt(
     waermelastprofil: pd.Series | None = None,
     marktpreisprofil: pd.Series | None = None,
 ) -> ProjektErgebnis:
-    """Fuehrt die komplette Berechnung aus.
+    """Führt die komplette Berechnung aus.
 
     ``config`` ist entweder ein bereits gebautes ``ToolConfig`` (z. B. aus
     einer GUI) oder der Pfad zu einer YAML-Datei. Mit ``erzeugungsprofil`` /
-    ``waermelastprofil`` lassen sich fertige Zeitreihen direkt vorgeben; dann
-    werden die jeweiligen Quellen der Config uebergangen. Ist in der Config ein
-    Block ``steuerung`` gesetzt, laeuft die preisgesteuerte Betriebsweise
+    ``wärmelastprofil`` lassen sich fertige Zeitreihen direkt vorgeben; dann
+    werden die jeweiligen Quellen der Config übergangen. Ist in der Config ein
+    Block ``steuerung`` gesetzt, läuft die preisgesteuerte Betriebsweise
     (``betrieb.py``) mit den Marktpreisen aus ``marktpreisprofil`` bzw. der CSV.
     """
     if isinstance(config, (str, os.PathLike)):  # sonst ist es schon eine Config (auch nach einem Modul-Reload in Streamlit)
@@ -283,14 +283,14 @@ def berechne_projekt(
     erzeugung = erzeugungsprofil if erzeugungsprofil is not None else lade_erzeugung(config)
     waermelast = waermelastprofil if waermelastprofil is not None else lade_waermelast(config)
     erzeugung = waehle_jahr(erzeugung, config.referenzjahr, "Erzeugungsprofil")
-    waermelast = waehle_jahr(waermelast, None, "Waermelastprofil")
+    waermelast = waehle_jahr(waermelast, None, "Wärmelastprofil")
     erzeugung = gleiche_jahr_an(erzeugung, waermelast)
     wp = config.windpark
     erzeugung = wende_verfuegbarkeit_an(erzeugung, wp.verfuegbarkeit, wp.ausfall_dauer_h, wp.ausfall_seed)
-    cop = cop_reihe(config, waermelast.index)  # konstant oder ERA5-temperaturabhaengig
+    cop = cop_reihe(config, waermelast.index)  # konstant oder ERA5-temperaturabhängig
 
     if config.steuerung is not None:
-        if config.ppa is not None:  # fester PPA-Preis: keine Marktpreisreihe noetig
+        if config.ppa is not None:  # fester PPA-Preis: keine Marktpreisreihe nötig
             marktpreis = pd.Series(config.ppa.preis_eur_pro_mwh, index=waermelast.index, dtype=float)
         else:
             marktpreis = (
@@ -303,8 +303,14 @@ def berechne_projekt(
         bilanz = berechne_bilanz_preisgesteuert(erzeugung, waermelast, marktpreis, config, cop)
     else:
         bilanz = berechne_bilanz(erzeugung, waermelast, config, cop)
-    lcoh = berechne_lcoh(bilanz, config)
-    vergleich = berechne_vergleich(lcoh, berechne_netzbezug_referenz(waermelast, config, cop), config, bilanz)
+    netzpreis = None
+    if config.wirtschaft.netzstrom_modus == "markt":  # Netzstrom stündlich zum Day-Ahead-Preis plus Aufschlag
+        reihe = marktpreisprofil if marktpreisprofil is not None else lade_marktpreisreihe(config)
+        reihe = gleiche_jahr_an(waehle_jahr(reihe, config.referenzjahr, "Marktpreisreihe"), waermelast)
+        netzpreis = reihe + config.wirtschaft.netzstrom_aufschlag_eur_pro_mwh
+    lcoh = berechne_lcoh(bilanz, config, netzpreis)
+    vergleich = berechne_vergleich(
+        lcoh, berechne_netzbezug_referenz(waermelast, config, cop, netzpreis), config, bilanz, netzpreis)
 
     direkt = bilanz["direktanschluss_kwh"].sum()
     gesamt = direkt + bilanz["rueckfall_kwh"].sum()

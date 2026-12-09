@@ -1,4 +1,4 @@
-"""LCOH-Tool: techno-oekonomische Analyse eines Windpark-Direktanschlusses
-an Waermeerzeuger (Waermepumpe + Backup), Zielgroesse LCOH."""
+"""LCOH-Tool: techno-ökonomische Analyse eines Windpark-Direktanschlusses
+an Wärmeerzeuger (Wärmepumpe + Backup), Zielgröße LCOH."""
 
 __version__ = "0.1.0"

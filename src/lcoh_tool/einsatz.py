@@ -1,8 +1,8 @@
-"""Einsatz der Komponenten: wann laufen Waermepumpe und Kessel, wann wird der Speicher be- und entladen.
+"""Einsatz der Komponenten: wann laufen Wärmepumpe und Kessel, wann wird der Speicher be- und entladen.
 
 Die Auswertung nutzt die Stundenbilanz der Betriebsrechnung (``betrieb.py``) und liefert zwei Grafiken:
-eine Jahresuebersicht (Tag x Stunde) und eine Wochenansicht mit der Waermeerzeugung je Komponente.
-Benoetigt matplotlib.
+eine Jahresübersicht (Tag x Stunde) und eine Wochenansicht mit der Wärmeerzeugung je Komponente.
+Benötigt matplotlib.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ def einsatz_verfuegbar(bilanz: pd.DataFrame) -> bool:
 
 
 def einsatz_reihen(bilanz: pd.DataFrame, wirkungsgrad_kessel: float) -> pd.DataFrame:
-    """Waermeleistung je Komponente in kW (Stundenwerte), jeweils aus Direkt- und Netzstrom."""
+    """Wärmeleistung je Komponente in kW (Stundenwerte), jeweils aus Direkt- und Netzstrom."""
     b = bilanz
     return pd.DataFrame(
         {
@@ -43,7 +43,7 @@ def wochenstarts(reihen: pd.DataFrame) -> list[pd.Timestamp]:
 
 
 def wochenstart_hoechste_last(reihen: pd.DataFrame) -> pd.Timestamp:
-    """Start der 7-Tage-Woche mit der hoechsten Waermelast (Standardansicht)."""
+    """Start der 7-Tage-Woche mit der höchsten Wärmelast (Standardansicht)."""
     starts = wochenstarts(reihen)
     summen = [reihen.loc[s: s + pd.Timedelta(days=7) - pd.Timedelta(hours=1), "last_kw"].sum() for s in starts]
     return starts[int(pd.Series(summen).idxmax())]
@@ -63,7 +63,7 @@ def _tag_stunde(serie: pd.Series):
 
 def figur_jahresuebersicht(reihen: pd.DataFrame, wp_nennleistung_kw: float, kessel_nennleistung_kw: float,
                            speicher_kapazitaet_kwh: float):
-    """Drei Heatmaps (Tag x Stunde): Auslastung Waermepumpe und Kessel, Fuellstand des Speichers."""
+    """Drei Heatmaps (Tag x Stunde): Auslastung Wärmepumpe und Kessel, Füllstand des Speichers."""
     plt = _plt()
     felder = [
         ("Wärmepumpe: Auslastung [% der Nennleistung]", reihen["wp_kw"] / max(wp_nennleistung_kw, 1e-9) * 100,
@@ -93,7 +93,7 @@ def figur_jahresuebersicht(reihen: pd.DataFrame, wp_nennleistung_kw: float, kess
 
 
 def figur_woche(reihen: pd.DataFrame, start: pd.Timestamp, speicher_kapazitaet_kwh: float):
-    """Eine Woche: gestapelte Waermeerzeugung (Waermepumpe, Kessel, Speicherentnahme) gegen die Last und der Speicherstand."""
+    """Eine Woche: gestapelte Wärmeerzeugung (Wärmepumpe, Kessel, Speicherentnahme) gegen die Last und der Speicherstand."""
     plt = _plt()
     woche = reihen.loc[start: start + pd.Timedelta(days=7) - pd.Timedelta(hours=1)]
     if woche.empty:
@@ -133,7 +133,7 @@ def als_png(fig, dpi: int = 160) -> bytes:
 
 
 def einsatz_bilder(bilanz: pd.DataFrame, config, start: pd.Timestamp | None = None) -> tuple[bytes, bytes, pd.Timestamp]:
-    """Jahresuebersicht und Wochenansicht als PNG sowie den Start der gezeigten Woche."""
+    """Jahresübersicht und Wochenansicht als PNG sowie den Start der gezeigten Woche."""
     reihen = einsatz_reihen(bilanz, config.backup.wirkungsgrad)
     start = start if start is not None else wochenstart_hoechste_last(reihen)
     kap = config.speicher.kapazitaet_kwh

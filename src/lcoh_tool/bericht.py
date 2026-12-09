@@ -1,7 +1,7 @@
-"""PDF-Uebersicht eines Rechenlaufs: wichtigste Eingaben und Ergebnisse auf zwei A4-Seiten.
+"""PDF-Übersicht eines Rechenlaufs: wichtigste Eingaben und Ergebnisse auf zwei A4-Seiten.
 
-``erstelle_bericht(ergebnis, jahr)`` liefert die PDF-Datei als Bytes (fuer den Download-Button der
-Oberflaeche). Braucht reportlab und matplotlib (Extra ``gui``).
+``erstelle_bericht(ergebnis, jahr)`` liefert die PDF-Datei als Bytes (für den Download-Button der
+Oberfläche). Braucht reportlab und matplotlib (Extra ``gui``).
 """
 
 from __future__ import annotations
@@ -52,12 +52,12 @@ def eingabe_bloecke(erg) -> list[tuple[str, list[tuple[str, str]]]]:
     else:
         block = "je WEA" if w.windpro_block == "je_wea" else "gesamt"
         wind.append(("Quelle", f"Zeitreihe (WindPRO, {block})"))
-    wind.append(("Erzeugung", zahl(k.erzeugung_mwh, 0, "MWh/a")))
+    wind.append(("Erzeugung", zahl(k.erzeugung_mwh, 0, "MWh/Jahr")))
     wind.append(("Volllaststunden", zahl(k.erzeugung_volllaststunden, 0, "h")))
     wind.append(("Verfügbarkeit WEA", zahl(w.verfuegbarkeit * 100, 1, "%")))
 
     waerme = [
-        ("Wärmebedarf", zahl(k.waermebedarf_mwh, 0, "MWh/a")),
+        ("Wärmebedarf", zahl(k.waermebedarf_mwh, 0, "MWh/Jahr")),
         ("Wärmespitzenlast", zahl(k.waermelast_spitze_kw, 0, "kW")),
     ]
     lp = c.waermebedarf.lpagg
@@ -90,12 +90,13 @@ def eingabe_bloecke(erg) -> list[tuple[str, list[tuple[str, str]]]]:
     if c.ppa is not None:
         strom.append(("Strombezug", "PPA, pay-as-consumed"))
         strom.append(("PPA-Preis", zahl(c.ppa.preis_eur_pro_mwh, 1, "€/MWh")))
-        if c.ppa.sleeving_eur_pro_mwh:
-            strom.append(("Sleeving", zahl(c.ppa.sleeving_eur_pro_mwh, 1, "€/MWh")))
     elif c.steuerung is not None:
         strom.append(("Strombezug", "preisgesteuert (ENTSO-E)"))
         strom.append(("Preisschwelle", zahl(c.steuerung.preisschwelle_eur_pro_mwh, 1, "€/MWh")))
-    strom.append(("Netzstrompreis", zahl(wi.netzstrompreis_eur_pro_mwh, 1, "€/MWh")))
+    if wi.netzstrom_modus == "markt":
+        strom.append(("Netzstrompreis", f"Marktpreis (ENTSO-E) + {zahl(wi.netzstrom_aufschlag_eur_pro_mwh, 1, '€/MWh')}"))
+    else:
+        strom.append(("Netzstrompreis", zahl(wi.netzstrompreis_eur_pro_mwh, 1, "€/MWh")))
     strom.append(("Netzentgelt", zahl(wi.netzentgelt_eur_pro_mwh, 1, "€/MWh")))
     if wi.abgaben_eur_pro_mwh:
         strom.append(("Abgaben", zahl(wi.abgaben_eur_pro_mwh, 1, "€/MWh")))
@@ -111,7 +112,7 @@ def eingabe_bloecke(erg) -> list[tuple[str, list[tuple[str, str]]]]:
         ("Speicher", zahl(wi.capex_speicher_eur / 1000, 0, "k€")),
         ("Direktleitung", zahl(wi.capex_anschluss_eur / 1000, 0, "k€")),
         ("Netzanschluss", zahl(wi.capex_netzanschluss_eur / 1000, 0, "k€")),
-        ("Fixe Betriebskosten", zahl(wi.opex_fix_eur_pro_jahr / 1000, 1, "k€/a")),
+        ("Fixe Betriebskosten", zahl(wi.opex_fix_eur_pro_jahr / 1000, 1, "k€/Jahr")),
     ]
 
     return [("Windpark", wind), ("Wärmebedarf", waerme), ("Technik", technik),

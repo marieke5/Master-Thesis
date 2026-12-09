@@ -34,7 +34,7 @@ def test_berechne_projekt_ohne_waermebedarf_wirft_fehler():
 
 def test_berechne_projekt_nutzt_vorgegebene_profile():
     config = basis_config()
-    # Config-Quellen sind absichtlich unbrauchbar: die vorgegebenen Profile muessen gewinnen.
+    # Config-Quellen sind absichtlich unbrauchbar: die vorgegebenen Profile müssen gewinnen.
     config.windpark.erzeugungsprofil_pfad = "gibt_es_nicht.csv"
     config.waermebedarf.waermelast_pfad = "gibt_es_nicht.csv"
     from lcoh_tool.erzeugungsprofil import load_erzeugungsprofil
@@ -120,7 +120,7 @@ def test_kennzahlen_hinweis_ohne_rueckfall():
     k = berechne_kennzahlen(bilanz, basis_config())
     assert k.rueckfall_stunden == 0
     assert k.erzeugung_zu_strombedarf == pytest.approx(100.0)
-    assert any("Kein Rueckfallstrom" in h for h in k.hinweise)
+    assert any("Kein Rückfallstrom" in h for h in k.hinweise)
 
 
 def _mehrjahres_profil():
@@ -173,12 +173,12 @@ def test_referenzjahr_wird_auf_windpowerlib_und_lpagg_uebertragen():
     config.waermebedarf.lpagg = LpaggConfig(
         gebaeude={"EFH": GebaeudetypConfig(house_type="EFH", anzahl=1)}
     )
-    assert wende_referenzjahr_an(config) is config  # ohne Referenzjahr unveraendert
+    assert wende_referenzjahr_an(config) is config  # ohne Referenzjahr unverändert
     config.referenzjahr = 2023
     neu = wende_referenzjahr_an(config)
     assert neu.windpark.windpowerlib.jahr == 2023
     assert neu.waermebedarf.lpagg.wetterjahr == 2023
-    assert config.windpark.windpowerlib.jahr == 2019  # Original unveraendert
+    assert config.windpark.windpowerlib.jahr == 2019  # Original unverändert
 
 
 def test_berechne_projekt_mit_mehrjahres_windprofil_und_referenzjahr():
@@ -195,7 +195,7 @@ def test_berechne_projekt_mit_mehrjahres_windprofil_und_referenzjahr():
 
 
 def test_berechne_projekt_akzeptiert_config_einer_anderen_klasseninstanz():
-    """Streamlit laedt Module bei Dateiaenderungen neu; die Config im Session-State hat dann eine alte
+    """Streamlit lädt Module bei Dateiänderungen neu; die Config im Session-State hat dann eine alte
     ToolConfig-Klasse. Sie darf nicht als Dateipfad behandelt werden."""
     import copy
 
@@ -208,3 +208,34 @@ def test_berechne_projekt_akzeptiert_config_einer_anderen_klasseninstanz():
     assert not isinstance(fremd, cfg_modul.ToolConfig)
     ergebnis = berechne_projekt(fremd)
     assert ergebnis.lcoh.lcoh_eur_pro_mwh > 0
+
+
+def test_netzstrom_markt_mit_konstantem_preis_entspricht_festem_preis():
+    import pandas as pd
+
+    cfg = basis_config()
+    cfg.wirtschaft.netzstrompreis_eur_pro_mwh = 90.0
+    fest = berechne_projekt(cfg)
+    index = fest.waermelast_kwh.index
+    cfg.wirtschaft.netzstrom_modus = "markt"
+    cfg.wirtschaft.netzstrom_aufschlag_eur_pro_mwh = 10.0
+    markt = berechne_projekt(cfg, marktpreisprofil=pd.Series(80.0, index=index))
+    assert markt.lcoh.lcoh_eur_pro_mwh == pytest.approx(fest.lcoh.lcoh_eur_pro_mwh)
+    assert markt.vergleich.lcoh_netzbezug_eur_pro_mwh == pytest.approx(fest.vergleich.lcoh_netzbezug_eur_pro_mwh)
+    teurer = berechne_projekt(cfg, marktpreisprofil=pd.Series(180.0, index=index))
+    assert teurer.vergleich.lcoh_netzbezug_eur_pro_mwh > fest.vergleich.lcoh_netzbezug_eur_pro_mwh
+    assert teurer.lcoh.lcoh_eur_pro_mwh >= fest.lcoh.lcoh_eur_pro_mwh
+
+
+def test_netzstrom_markt_wirkt_auch_auf_ppa_ueber_netz():
+    import pandas as pd
+
+    from tests.test_ppa import _cfg
+
+    cfg = _cfg()
+    fest = berechne_projekt(cfg)
+    index = fest.waermelast_kwh.index
+    cfg.wirtschaft.netzstrom_modus = "markt"
+    cfg.wirtschaft.netzstrom_aufschlag_eur_pro_mwh = 0.0
+    gleich = berechne_projekt(cfg, marktpreisprofil=pd.Series(cfg.wirtschaft.netzstrompreis_eur_pro_mwh, index=index))
+    assert gleich.vergleich.lcoh_ppa_netz_eur_pro_mwh == pytest.approx(fest.vergleich.lcoh_ppa_netz_eur_pro_mwh)

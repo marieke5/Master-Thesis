@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lcoh-tool"
 version = "0.1.0"
-description = "Techno-oekonomisches Tool zur LCOH-Analyse eines Windpark-Direktanschlusses an Waermeerzeuger"
+description = "Techno-ökonomisches Tool zur LCOH-Analyse eines Windpark-Direktanschlusses an Wärmeerzeuger"
 requires-python = ">=3.10"
 dependencies = [
     "pandas>=2.0",
@@ -14,16 +14,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Erzeugungsprofil per Schnellabschaetzung (windpark.quelle: windpowerlib)
+# Erzeugungsprofil per Schnellabschätzung (windpark.quelle: windpowerlib)
 wind = ["windpowerlib>=0.2.2"]
-# ERA5-Direktabruf aus dem Copernicus CDS (braucht CDS-Account); xarray/netCDF4 fuer das ERA5-Raster
+# ERA5-Direktabruf aus dem Copernicus CDS (braucht CDS-Account); xarray/netCDF4 für das ERA5-Raster
 era5 = ["cdsapi", "xarray", "netCDF4"]
 # Day-Ahead-Marktpreise von der ENTSO-E Transparency Platform (marktpreise_abruf.py)
 entsoe = ["entsoe-py"]
-# Waermelast aus Gebaeudetypen (waermebedarf.lpagg); lpagg ist nicht auf PyPI,
-# daher Installation aus dem GitHub-Archiv (fester Stand, kein git noetig)
+# Wärmelast aus Gebäudetypen (wärmebedarf.lpagg); lpagg ist nicht auf PyPI,
+# daher Installation aus dem GitHub-Archiv (fester Stand, kein git nötig)
 lpagg = ["lpagg @ https://github.com/jnettels/lpagg/archive/fc693a2bb4d1941f1120e8959c567d43af22ccbb.zip"]
-# Streamlit-Oberflaeche (app.py) mit Karte fuer die Standorte; reportlab/matplotlib fuer die PDF-Uebersicht
+# Streamlit-Oberfläche (app.py) mit Karte für die Standorte; reportlab/matplotlib für die PDF-Übersicht
 gui = ["streamlit>=1.40", "folium", "streamlit-folium", "reportlab", "matplotlib"]
 dev = ["pytest>=7.4"]
 alle = [

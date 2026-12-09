@@ -18,7 +18,7 @@ def test_anteil_der_ausfallstunden_und_bloecke():
     r = wende_verfuegbarkeit_an(_reihe(), 0.95, dauer_h=48, seed=1)
     aus = (r == 0)
     assert aus.sum() == round(0.05 * 8760)
-    # Ausfaelle bestehen aus zusammenhaengenden Bloecken (nicht Einzelstunden)
+    # Ausfälle bestehen aus zusammenhängenden Blöcken (nicht Einzelstunden)
     wechsel = (aus != aus.shift()).sum()
     assert wechsel <= 2 * (aus.sum() // 48 + 2)
 
@@ -35,7 +35,7 @@ def test_ungueltige_verfuegbarkeit():
         wende_verfuegbarkeit_an(_reihe(), 0.0)
 
 
-# --- Waermepumpe: Ausfaelle ---------------------------------------------------------
+# --- Wärmepumpe: Ausfälle ---------------------------------------------------------
 from lcoh_tool.config import WaermepumpeConfig
 from lcoh_tool.verfuegbarkeit import waermepumpe_betriebsbereit
 

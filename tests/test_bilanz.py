@@ -53,7 +53,7 @@ def test_bilanz_rueckfall_bei_windflaute():
 
 def test_bilanz_speicher_gleicht_ueberschuss_und_defizit_aus():
     index = pd.date_range("2027-01-01", periods=2, freq="h")
-    # Stunde 1: Ueberschuss an Windenergie -> geht in den Speicher.
+    # Stunde 1: Überschuss an Windenergie -> geht in den Speicher.
     # Stunde 2: keine Erzeugung -> Speicher deckt den Bedarf.
     erzeugung = pd.Series([200, 0], index=index)
     waermelast = pd.Series([300, 300], index=index)  # Strombedarf 100 kWh/h je Stunde

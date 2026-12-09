@@ -11,12 +11,18 @@ ROOT = Path(__file__).parents[1]
 @pytest.fixture
 def app_ohne_upload(monkeypatch):
     monkeypatch.chdir(ROOT)
-    return AppTest.from_file(str(ROOT / "app.py"), default_timeout=120).run()
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120).run()
+    app.session_state["eingaben"]["quelle_wind"] = "CSV/WindPRO-Upload"  # Standard ist windpowerlib
+    app.session_state["cfg"].waermepumpe.cop_modus = "konstant"  # Standard ist temperaturabhängig (braucht ERA5)
+    app.session_state["cfg"].wirtschaft.netzstrom_modus = "fest"
+    app.session_state["eingaben"]["modus_netz"] = "PPA (fester Preis)"
+    app.session_state["eingaben"]["quelle_last"] = "CSV-Upload"  # Standard ist der Jahreswärmebedarf
+    return app.run()
 
 
 @pytest.fixture
 def app(app_ohne_upload):
-    """App mit hochgeladenen 48-h-Beispieldateien (der Upload selbst ist in AppTest nicht moeglich)."""
+    """App mit hochgeladenen 48-h-Beispieldateien (der Upload selbst ist in AppTest nicht möglich)."""
     def datei(name):
         pfad = ROOT / "data" / name
         return (pfad.name, pfad.read_bytes())
@@ -40,8 +46,8 @@ def test_wea_auswahl_zeigt_leistung_und_nabenhoehe(app):
     wind.set_value("windpowerlib (Schnellabschätzung)")
     app.run()
     werte = {m.label: m.value for m in app.metric}
-    assert werte["Nennleistung je WEA"] == "4,20 MW"  # Standardtyp E-141/4200
-    assert werte["Nabenhöhe"] == "129 m"
+    assert werte["Nennleistung je WEA"] == "8,00 MW"  # Standardtyp V164/8000
+    assert werte["Nabenhöhe"] == "140 m"
     assert any(s.label.startswith("Nabenhöhe") for s in app.selectbox)
 
 
@@ -58,8 +64,8 @@ def test_berechnen_wechselt_auf_ergebnisseite(app):
 
 def test_standort_koordinaten_und_entfernung(app):
     werte = {m.label: m.value for m in app.metric}
-    assert werte["Luftlinie Windpark - Wärmenetz"].endswith("km")
-    assert {n.label for n in app.number_input} >= {"Breitengrad Windpark", "Längengrad Wärmenetz"}
+    assert werte["Luftlinie Windpark - Wärmeerzeuger"].endswith("km")
+    assert {n.label for n in app.number_input} >= {"Breitengrad Windpark", "Längengrad Wärmeerzeuger"}
 
 
 def test_berechnen_ohne_preisliste_hat_keine_sensitivitaet(app):
@@ -70,7 +76,7 @@ def test_berechnen_ohne_preisliste_hat_keine_sensitivitaet(app):
 
 def test_wp_ausfall_einstellbar_und_wirkt(app):
     [s for s in app.slider if s.label.startswith("Verfügbarkeit WP")][0].set_value(0.9)
-    [n for n in app.number_input if n.label.startswith("Zufallsmuster")][0].set_value(5)
+    assert not any(n.label.startswith("Zufallsmuster") for n in app.number_input)
     app.run()
     [b for b in app.button if b.label == "Berechnen"][0].click().run()
     assert not app.exception and not app.error
@@ -81,12 +87,12 @@ def test_wp_ausfall_einstellbar_und_wirkt(app):
 
 def test_cop_modell_umschaltbar_und_wartung_entfernt(app):
     labels = {n.label for n in app.number_input}
-    assert "JAZ" in labels and "Vorlauftemperatur [°C]" not in labels
+    assert "Jahresarbeitszahl" in labels and "Vorlauftemperatur [°C]" not in labels
     assert not any("Wartung" in n.label for n in app.number_input)
     [r for r in app.radio if r.label == "COP-Modell"][0].set_value("Temperaturabhängig (ERA5)")
     app.run()
     labels = {n.label for n in app.number_input}
-    assert "Vorlauftemperatur [°C]" in labels and "JAZ" not in labels
+    assert "Vorlauftemperatur [°C]" in labels and "Jahresarbeitszahl" not in labels
     assert any("COP bei -5" in c.value for c in app.caption)
 
 
@@ -170,3 +176,47 @@ def test_ergebnis_zeigt_netzbezugsstunden_und_leitungslaenge(app):
     tabelle = [d.value for d in app.dataframe]
     assert any("Stunden mit Netzbezug" in df.index for df in tabelle if hasattr(df, "index"))
     assert not any("Stunden Notbetrieb" in df.index for df in tabelle if hasattr(df, "index"))
+
+
+def test_standardwerte_quellen_wea_und_standorte(monkeypatch):
+    w_std = 100 * __import__("lcoh_tool.config", fromlist=["x"]).load_config(ROOT / "config" / "parameter.yaml").wirtschaft.wacc
+    monkeypatch.chdir(ROOT)
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120).run()
+    assert not app.exception
+    quellen = [r for r in app.radio if r.label == "Quelle"]
+    assert quellen[0].options[0].startswith("windpowerlib") and quellen[0].value.startswith("windpowerlib")
+    assert quellen[0].options[1] == "CSV/WindPRO-Upload"
+    assert quellen[1].options == ["Gesamtwärmebedarf pro Jahr", "lpagg (Gebäudetypen wählen)", "CSV-Upload"]
+    assert quellen[1].value == "Gesamtwärmebedarf pro Jahr"
+    assert [r for r in app.radio if r.label == "Preis des Netzstroms"][0].value == "Marktpreisgesteuert (ENTSO-E)"
+    werte = {m.label: m.value for m in app.metric}
+    assert werte["Nennleistung je WEA"] == "8,00 MW"
+    assert [r for r in app.radio if r.label == "COP-Modell"][0].value == "Temperaturabhängig (ERA5)"
+    assert [s for s in app.slider if s.label == "Verfügbarkeit WP"][0].value == pytest.approx(0.99)
+    zahlen = {n.label: n.value for n in app.number_input}
+    assert zahlen["WACC [%]"] == pytest.approx(w_std)
+    assert zahlen["Breitengrad Windpark"] == pytest.approx(53.5209)
+    assert zahlen["Längengrad Windpark"] == pytest.approx(10.6068)
+    assert zahlen["Breitengrad Wärmeerzeuger"] == pytest.approx(53.5124)
+    assert zahlen["Längengrad Wärmeerzeuger"] == pytest.approx(10.6137)
+
+
+def test_netzbezug_hat_modusauswahl_ppa_und_markt(app):
+    radio = [r for r in app.radio if r.label == "Preis des Netzstroms"][0]
+    assert radio.options == ["PPA (fester Preis)", "Marktpreisgesteuert (ENTSO-E)"]
+    assert any(n.label.startswith("Netzstrompreis (Energie") for n in app.number_input)
+    radio.set_value("Marktpreisgesteuert (ENTSO-E)")
+    app.run()
+    assert not app.exception
+    labels = [n.label for n in app.number_input]
+    assert "Abgaben auf den Marktpreis [EUR/MWh]" in labels
+    assert not any(l.startswith("Netzstrompreis (Energie") for l in labels)
+    assert app.session_state["cfg"].wirtschaft.netzstrom_modus == "markt"
+
+
+def test_berechnen_mit_marktpreis_netzstrom(app):
+    [r for r in app.radio if r.label == "Preis des Netzstroms"][0].set_value("Marktpreisgesteuert (ENTSO-E)")
+    app.run()
+    [b for b in app.button if b.label == "Berechnen"][0].click().run()
+    assert not app.exception and not app.error
+    assert [t.value for t in app.title] == ["Ergebnis"]

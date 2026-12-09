@@ -1,12 +1,12 @@
-"""Wirtschaftlichkeitsberechnung: Annuitaet, Betriebskosten und LCOH.
+"""Wirtschaftlichkeitsberechnung: Annuität, Betriebskosten und LCOH.
 
-LCOH (Levelized Cost of Heat) = (Annuitaet der Investition + jaehrliche
-Betriebskosten) / jaehrlich erzeugte Waermemenge.
+LCOH (Levelized Cost of Heat) = (Annuität der Investition + jährliche
+Betriebskosten) / jährlich erzeugte Wärmemenge.
 
-Die Berechnung ist bewusst modular gehalten (eigene Funktionen fuer
-Annuitaetsfaktor, Investitions- und Betriebskosten, LCOH), damit einzelne
-Bausteine spaeter unabhaengig verfeinert werden koennen (z. B. detailliertere
-CAPEX-Aufschluesselung, Preissteigerungsraten).
+Die Berechnung ist bewusst modular gehalten (eigene Funktionen für
+Annuitätsfaktor, Investitions- und Betriebskosten, LCOH), damit einzelne
+Bausteine später unabhängig verfeinert werden können (z. B. detailliertere
+CAPEX-Aufschlüsselung, Preissteigerungsraten).
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from lcoh_tool.config import ToolConfig
 
 
 def annuitaetsfaktor(wacc: float, laufzeit_jahre: int) -> float:
-    """Kapitalwiedergewinnungsfaktor fuer gegebenen Zinssatz und Laufzeit."""
+    """Kapitalwiedergewinnungsfaktor für gegebenen Zinssatz und Laufzeit."""
     if wacc == 0:
         return 1 / laufzeit_jahre
     return (wacc * (1 + wacc) ** laufzeit_jahre) / ((1 + wacc) ** laufzeit_jahre - 1)
@@ -32,17 +32,17 @@ class LCOHErgebnis:
     jahreskosten_betrieb_eur: float
     jaehrliche_waermemenge_mwh: float
     direktstrom_kosten_eur: float = 0.0  # Direktstrom zum Marktpreis (nur mit Steuerung)
-    netzbezug_spitze_kw: float = 0.0  # Jahreshoechstlast des Netzbezugs (Rueckfallstrom)
+    netzbezug_spitze_kw: float = 0.0  # Jahreshöchstlast des Netzbezugs (Rückfallstrom)
     leistungspreis_kosten_eur: float = 0.0  # Leistungspreis auf diese Spitze
 
 
-def berechne_lcoh(bilanz: pd.DataFrame, config: ToolConfig) -> LCOHErgebnis:
+def berechne_lcoh(bilanz: pd.DataFrame, config: ToolConfig, netzpreis: pd.Series | None = None) -> LCOHErgebnis:
     """Berechnet die LCOH der Direktanschluss-Versorgung aus der Jahresbilanz.
 
-    ``bilanz`` ist das Ergebnis von ``bilanz.berechne_bilanz`` und enthaelt
+    ``bilanz`` ist das Ergebnis von ``bilanz.berechne_bilanz`` und enthält
     u. a. die Spalten ``waermelast_kwh``, ``direktanschluss_kwh`` und
-    ``rueckfall_kwh``. Der Rueckfallstrom wird zum ``netzstrompreis_eur_pro_mwh``
-    der Config bewertet; Preisvarianten rechnet die Sensitivitaetsanalyse (``variation.py``).
+    ``rueckfall_kwh``. Der Rückfallstrom wird zum ``netzstrompreis_eur_pro_mwh``
+    der Config bewertet (mit ``netzpreis``, einer Stundenreihe, stündlich); Preisvarianten rechnet die Sensitivitätsanalyse (``variation.py``).
     """
     wirtschaft = config.wirtschaft
 
@@ -60,7 +60,7 @@ def berechne_lcoh(bilanz: pd.DataFrame, config: ToolConfig) -> LCOHErgebnis:
     jaehrliche_waermemenge_mwh = bilanz["waermelast_kwh"].sum() / 1000
 
     # Direktstrom: nur bei preisgesteuertem Betrieb mit Kosten belegt (Marktpreis der
-    # Stunde, negativ = Erloes); sonst kostenlos.
+    # Stunde, negativ = Erlös); sonst kostenlos.
     if "direktstrom_kosten_eur" in bilanz:
         direktstrom_kosten = float(bilanz["direktstrom_kosten_eur"].sum())
     elif not config.regulatorik.netzentgeltbefreiung_direktanschluss:
@@ -72,11 +72,11 @@ def berechne_lcoh(bilanz: pd.DataFrame, config: ToolConfig) -> LCOHErgebnis:
     netzbezug_spitze_kw = float(bilanz["rueckfall_kwh"].max()) if len(bilanz) else 0.0
     leistungspreis_kosten = netzbezug_spitze_kw * wirtschaft.leistungspreis_eur_pro_kw_a
 
-    kosten_rueckfallstrom = rueckfall_kwh / 1000 * (
-        wirtschaft.netzstrompreis_eur_pro_mwh
-        + wirtschaft.netzentgelt_eur_pro_mwh
-        + wirtschaft.abgaben_eur_pro_mwh
-    )
+    aufschlaege = wirtschaft.netzentgelt_eur_pro_mwh + wirtschaft.abgaben_eur_pro_mwh
+    if netzpreis is None:
+        kosten_rueckfallstrom = rueckfall_kwh / 1000 * (wirtschaft.netzstrompreis_eur_pro_mwh + aufschlaege)
+    else:
+        kosten_rueckfallstrom = float((bilanz["rueckfall_kwh"] / 1000 * (netzpreis.reindex(bilanz.index) + aufschlaege)).sum())
     jahreskosten_betrieb = (
         wirtschaft.opex_fix_eur_pro_jahr
         + kosten_rueckfallstrom

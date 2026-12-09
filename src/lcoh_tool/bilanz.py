@@ -1,16 +1,16 @@
-"""Stundenscharfe Bilanz: Winderzeugung vs. Strombedarf der Waermeerzeugung.
+"""Stundenscharfe Bilanz: Winderzeugung vs. Strombedarf der Wärmeerzeugung.
 
-Kernidee (siehe Exposee): Fuer jede Stunde wird geprueft, ob die
-Windleistung den Strombedarf der Waermepumpe (bzw. des Backups) deckt.
+Kernidee (siehe Exposee): Für jede Stunde wird geprüft, ob die
+Windleistung den Strombedarf der Wärmepumpe (bzw. des Backups) deckt.
 - Deckt die Windleistung den Bedarf -> Direktanschluss-Strom, netzentgeltfrei.
-- Reicht sie nicht -> Rueckfall auf Netzbezug (mit Netzentgelt).
+- Reicht sie nicht -> Rückfall auf Netzbezug (mit Netzentgelt).
 
-Der Waermespeicher wird hier als einfacher Puffer beruecksichtigt: Ueberschuss
+Der Wärmespeicher wird hier als einfacher Puffer berücksichtigt: Überschuss
 an Windenergie (nach Deckung des aktuellen Bedarfs) kann - bis zur
-Speicherkapazitaet - fuer spaetere Stunden vorgehalten werden. Backup wird
-aktiviert, sobald die Waermepumpe (inkl. Speicherentnahme) den Bedarf nicht
-mehr decken kann; die konkrete Aufteilung Waermepumpe/Backup ist ein
-Platzhalter fuer die methodische Vertiefung.
+Speicherkapazität - für spätere Stunden vorgehalten werden. Backup wird
+aktiviert, sobald die Wärmepumpe (inkl. Speicherentnahme) den Bedarf nicht
+mehr decken kann; die konkrete Aufteilung Wärmepumpe/Backup ist ein
+Platzhalter für die methodische Vertiefung.
 """
 
 from __future__ import annotations
@@ -26,16 +26,16 @@ def berechne_bilanz(
     config: ToolConfig,
     cop: pd.Series | None = None,
 ) -> pd.DataFrame:
-    """Berechnet die stundenscharfe Energiebilanz fuer ein Jahr.
+    """Berechnet die stundenscharfe Energiebilanz für ein Jahr.
 
-    Gibt ein DataFrame mit einer Zeile je Stunde und den Spalten zurueck:
-    - ``waermelast_kwh``: Waermebedarf
-    - ``strombedarf_wp_kwh``: Strombedarf der Waermepumpe zur Deckung der Last
-    - ``erzeugung_kwh``: verfuegbare Windenergie
-    - ``speicherstand_kwh``: Fuellstand des Waermespeichers am Stundenende
+    Gibt ein DataFrame mit einer Zeile je Stunde und den Spalten zurück:
+    - ``waermelast_kwh``: Wärmebedarf
+    - ``strombedarf_wp_kwh``: Strombedarf der Wärmepumpe zur Deckung der Last
+    - ``erzeugung_kwh``: verfügbare Windenergie
+    - ``speicherstand_kwh``: Füllstand des Wärmespeichers am Stundenende
     - ``direktanschluss_kwh``: aus Windstrom gedeckter Strombedarf
     - ``rueckfall_kwh``: aus Netzbezug gedeckter Strombedarf
-    - ``deckungsluecke_kwh``: verbleibende, ungedeckte Waermelast (Backup-Bedarf)
+    - ``deckungsluecke_kwh``: verbleibende, ungedeckte Wärmelast (Backup-Bedarf)
     """
     index = waermelast_kwh.index
     erzeugung = erzeugung_kwh.reindex(index).fillna(0.0)
@@ -59,15 +59,15 @@ def berechne_bilanz(
         aktueller_speicherstand *= 1 - speicherverlust
 
         if verfuegbare_windenergie >= bedarf:
-            # Windenergie deckt den Bedarf direkt; Ueberschuss geht (bis zur
-            # Kapazitaetsgrenze) in den Speicher.
+            # Windenergie deckt den Bedarf direkt; Überschuss geht (bis zur
+            # Kapazitätsgrenze) in den Speicher.
             direktanschluss.loc[zeitpunkt] = bedarf
             ueberschuss = verfuegbare_windenergie - bedarf
             aktueller_speicherstand = min(
                 speicher_kapazitaet, aktueller_speicherstand + ueberschuss
             )
         else:
-            # Windenergie reicht nicht: erst Speicher nutzen, dann Rueckfall.
+            # Windenergie reicht nicht: erst Speicher nutzen, dann Rückfall.
             luecke = bedarf - verfuegbare_windenergie
             direktanschluss.loc[zeitpunkt] = verfuegbare_windenergie
             entnahme = min(luecke, aktueller_speicherstand)
@@ -89,9 +89,9 @@ def berechne_bilanz(
             "rueckfall_kwh": rueckfall,
         }
     )
-    # Deckungsluecke: bislang wird davon ausgegangen, dass WP+Speicher+Rueckfall-
-    # Strom den Strombedarf immer vollstaendig decken (kein Leistungslimit).
-    # Ein Leistungslimit (Nennleistung WP/Backup) ist ein TODO fuer die
+    # Deckungslücke: bislang wird davon ausgegangen, dass WP+Speicher+Rückfall-
+    # Strom den Strombedarf immer vollständig decken (kein Leistungslimit).
+    # Ein Leistungslimit (Nennleistung WP/Backup) ist ein TODO für die
     # methodische Vertiefung.
     ergebnis["deckungsluecke_kwh"] = 0.0
 

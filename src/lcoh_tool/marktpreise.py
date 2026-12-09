@@ -1,10 +1,10 @@
-"""Einlesen der stuendlichen Marktpreise (Day-Ahead) fuer die Steuerung der
+"""Einlesen der stündlichen Marktpreise (Day-Ahead) für die Steuerung der
 Direktleitung (siehe ``betrieb.py``).
 
-Erwartet eine CSV mit den Spalten ``zeitstempel`` und ``preis_eur_mwh``, stuendlich,
+Erwartet eine CSV mit den Spalten ``zeitstempel`` und ``preis_eur_mwh``, stündlich,
 z. B. aus einem Download von SMARD (Bundesnetzagentur) oder der EPEX/ENTSO-E.
-Negative Preise sind ausdruecklich vorgesehen. Wind- und Preisjahr sollten
-dasselbe Jahr sein, weil beide stark zusammenhaengen.
+Negative Preise sind ausdrücklich vorgesehen. Wind- und Preisjahr sollten
+dasselbe Jahr sein, weil beide stark zusammenhängen.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import pandas as pd
 
 
 def load_marktpreise(pfad: str | Path | Any) -> pd.Series:
-    """Laedt die Marktpreis-Zeitreihe (EUR/MWh) aus einer CSV (Pfad oder Dateiobjekt)."""
+    """Lädt die Marktpreis-Zeitreihe (EUR/MWh) aus einer CSV (Pfad oder Dateiobjekt)."""
     if isinstance(pfad, (str, Path)):
         pfad = Path(pfad)
         if not pfad.exists():

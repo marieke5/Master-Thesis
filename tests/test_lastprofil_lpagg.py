@@ -5,7 +5,7 @@ from lcoh_tool.lastprofil_lpagg import baue_lpagg_cfg, erzeuge_waermelast_lpagg
 
 
 def test_gewerbe_mit_calculate_wirft_fehler():
-    cfg = LpaggConfig(gebaeude={"Buero": GebaeudetypConfig(house_type="GHD/G1", q_heiz_a_kwh=50000)})
+    cfg = LpaggConfig(gebaeude={"Büro": GebaeudetypConfig(house_type="GHD/G1", q_heiz_a_kwh=50000)})
     with pytest.raises(ValueError, match="Gewerbetypen"):
         baue_lpagg_cfg(cfg, "wetter.dat")
 
@@ -35,7 +35,7 @@ def test_erzeuge_waermelast_lpagg_liefert_jahresprofil(monkeypatch):
     assert len(profil) == 8760
     assert str(profil.index[0]) == "2027-01-01 00:00:00"
     assert (profil >= 0).all()
-    # Heizwaerme (3 x 6000 kWh) plus Trinkwarmwasser -> mindestens Heizenergie
+    # Heizwärme (3 x 6000 kWh) plus Trinkwarmwasser -> mindestens Heizenergie
     assert profil.sum() >= 3 * 6000 * 0.95
 
 
@@ -73,7 +73,7 @@ def test_era5_wird_als_igs_datei_geschrieben(tmp_path):
     from lcoh_tool.lastprofil_lpagg import schreibe_era5_als_igs
 
     pfad = tmp_path / "w.dat"
-    schreibe_era5_als_igs(_wetter(2024), str(pfad))  # Schaltjahr -> 29.2. entfaellt
+    schreibe_era5_als_igs(_wetter(2024), str(pfad))  # Schaltjahr -> 29.2. entfällt
     zeilen = pfad.read_text().strip().splitlines()
     assert len(zeilen) == 8760
     assert zeilen[0].split()[0] == "1" and zeilen[-1].split()[0] == "8760"

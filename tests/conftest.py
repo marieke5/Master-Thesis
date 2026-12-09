@@ -26,6 +26,9 @@ def basis_config():
     from lcoh_tool.config import load_config
 
     cfg = load_config(PARAMETER)
+    cfg.waermepumpe.cop_modus = "konstant"  # Standard der Beispiel-Config ist ERA5-abhängig (Netzabruf)
+    cfg.waermepumpe.verfuegbarkeit = 1.0
+    cfg.wirtschaft.netzstrom_modus = "fest"  # Standard der Beispiel-Config ist marktpreisgesteuert
     cfg.ppa = None
     cfg.steuerung = None
     cfg.windpark.verfuegbarkeit = 1.0

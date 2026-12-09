@@ -1,8 +1,8 @@
-"""Verfuegbarkeit der WEA: Ausfallbloecke (Wartung, Stoerung, Abschaltung) im Erzeugungsprofil.
+"""Verfügbarkeit der WEA: Ausfallblöcke (Wartung, Störung, Abschaltung) im Erzeugungsprofil.
 
-Ein Ertragsgutachten oder eine WindPRO-Reihe liefert meist den Ertrag ohne Ausfaelle. Fuer die
-Frage, wie oft die Waermeseite auf Netzbezug zurueckfallen muss, werden deshalb
-``(1 - verfuegbarkeit)`` der Stunden in Bloecken von ``dauer_h`` Stunden zufaellig, aber
+Ein Ertragsgutachten oder eine WindPRO-Reihe liefert meist den Ertrag ohne Ausfälle. Für die
+Frage, wie oft die Wärmeseite auf Netzbezug zurückfallen muss, werden deshalb
+``(1 - verfügbarkeit)`` der Stunden in Blöcken von ``dauer_h`` Stunden zufällig, aber
 reproduzierbar (``seed``) auf Null gesetzt.
 """
 
@@ -13,9 +13,9 @@ import pandas as pd
 
 
 def ausfallmaske(n: int, verfuegbarkeit: float, dauer_h: int, seed: int) -> np.ndarray:
-    """Boolesche Maske (True = Ausfall) mit ``(1 - verfuegbarkeit) * n`` Stunden in Bloecken."""
+    """Boolesche Maske (True = Ausfall) mit ``(1 - verfügbarkeit) * n`` Stunden in Blöcken."""
     if not 0 < verfuegbarkeit <= 1:
-        raise ValueError("verfuegbarkeit muss zwischen 0 (ausschliesslich) und 1 liegen.")
+        raise ValueError("verfuegbarkeit muss zwischen 0 (ausschließlich) und 1 liegen.")
     n_aus = int(round((1 - verfuegbarkeit) * n))
     maske = np.zeros(n, dtype=bool)
     if n_aus == 0 or n == 0:
@@ -42,8 +42,8 @@ def wende_verfuegbarkeit_an(
 def waermepumpe_betriebsbereit(index: pd.DatetimeIndex, wp) -> pd.Series:
     """Je Stunde 1.0 (WP kann laufen) oder 0.0 (Ausfall).
 
-    ``wp`` ist die ``WaermepumpeConfig``. Ausfaelle: zufaellige, reproduzierbare Bloecke
-    gemaess ``verfuegbarkeit`` (wie bei der WEA, eigener Seed).
+    ``wp`` ist die ``WärmepumpeConfig``. Ausfälle: zufällige, reproduzierbare Blöcke
+    gemäß ``verfügbarkeit`` (wie bei der WEA, eigener Seed).
     """
     aus = ausfallmaske(len(index), wp.verfuegbarkeit, wp.ausfall_dauer_h, wp.ausfall_seed)
     return pd.Series((~aus).astype(float), index=index, name="wp_betriebsbereit")

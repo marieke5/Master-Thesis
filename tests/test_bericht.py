@@ -39,6 +39,9 @@ def test_bericht_ohne_ppa(cfg):
 
 def test_bericht_jahreslauf_mit_ppa_hat_drei_seiten():
     cfg = load_config(PARAMETER)
+    cfg.waermepumpe.cop_modus = "konstant"
+    cfg.waermepumpe.verfuegbarkeit = 1.0
+    cfg.wirtschaft.netzstrom_modus = "fest"
     cfg.referenzjahr = None
     assert cfg.ppa is not None
     erg = _jahreslauf(cfg)

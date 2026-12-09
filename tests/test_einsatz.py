@@ -14,6 +14,9 @@ from tests.conftest import PARAMETER
 @pytest.fixture(scope="module")
 def jahreslauf():
     cfg = load_config(PARAMETER)
+    cfg.waermepumpe.cop_modus = "konstant"
+    cfg.waermepumpe.verfuegbarkeit = 1.0
+    cfg.wirtschaft.netzstrom_modus = "fest"
     cfg.referenzjahr = None
     idx = pd.date_range("2027-01-01", periods=8760, freq="h")
     t = np.arange(8760)

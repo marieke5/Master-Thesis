@@ -2,15 +2,15 @@
 # Alle Zahlenwerte sind PLATZHALTER und noch durch Projektdaten zu ersetzen.
 #
 #   Kommandozeile:  python -m lcoh_tool.main --config config/parameter.yaml
-#   Maske:          streamlit run app.py   (liest diese Datei, die Maske ueberschreibt die Werte)
+#   Maske:          streamlit run app.py   (liest diese Datei, die Maske überschreibt die Werte)
 #
-# Betriebsweise: ist der Block "ppa" gesetzt, gilt der PPA-Betrieb; ohne "ppa" laeuft die
+# Betriebsweise: ist der Block "ppa" gesetzt, gilt der PPA-Betrieb; ohne "ppa" läuft die
 # preisgesteuerte Betriebsweise aus "steuerung" (ENTSO-E-Preise, Token in ENTSOE_API_KEY).
 
 projektname: "Direktanschluss Windpark an Wärmeerzeuger (Parameterbeispiel)"
 
-# Referenzjahr: ein Jahr fuer Wetter und Markt (ERA5-Wind, ERA5-Temperatur der Waermelast,
-# Auswahl des Jahres aus mehrjaehrigen Wind-/Preis-CSV).
+# Referenzjahr: ein Jahr für Wetter und Markt (ERA5-Wind, ERA5-Temperatur der Wärmelast,
+# Auswahl des Jahres aus mehrjährigen Wind-/Preis-CSV).
 referenzjahr: 2023
 
 windpark:
@@ -18,35 +18,35 @@ windpark:
   quelle: csv
   erzeugungsprofil_pfad: "data/erzeugungsprofil_beispiel.csv"
   windpro_block: je_wea         # je_wea | park (Block der WindPRO-Datei)
-  verfuegbarkeit: 0.97          # PLATZHALTER: Anteil der Stunden, in denen die WEA laeuft
-  ausfall_dauer_h: 48           # WEA-Ausfaelle in Bloecken dieser Laenge (zufaellig, reproduzierbar)
+  verfuegbarkeit: 0.97          # PLATZHALTER: Anteil der Stunden, in denen die WEA läuft
+  ausfall_dauer_h: 48           # WEA-Ausfälle in Blöcken dieser Länge (zufällig, reproduzierbar)
   ausfall_seed: 42
-  # Quelle 2: Schnellabschaetzung mit windpowerlib (quelle: windpowerlib; grob, ersetzt kein
-  # Gutachten). Wetter immer ERA5 (Copernicus CDS, CDS-Account noetig). Setup: pip install -e ".[wind]"
+  # Quelle 2: Schnellabschätzung mit windpowerlib (quelle: windpowerlib; grob, ersetzt kein
+  # Gutachten). Wetter immer ERA5 (Copernicus CDS, CDS-Account nötig). Setup: pip install -e ".[wind]"
   windpowerlib:
-    breitengrad: 53.5
-    laengengrad: 10.6
-    anlagentyp: "E-141/4200"    # Name aus der windpowerlib-Anlagendatenbank
-    nabenhoehe_m: 129
+    breitengrad: 53.5209
+    laengengrad: 10.6068
+    anlagentyp: "V164/8000"     # Name aus der windpowerlib-Anlagendatenbank
+    nabenhoehe_m: 140
     anzahl_anlagen: 1
-    # weitere_anlagen:           # weitere WEA-Typen am selben Waermeerzeuger (gleicher Standort), optional
+    # weitere_anlagen:           # weitere WEA-Typen am selben Wärmeerzeuger (gleicher Standort), optional
     #   - {anlagentyp: "E-82/2300", nabenhoehe_m: 108, anzahl: 2}
     parkwirkungsgrad: 0.9
 
 waermebedarf:
   # Vorrang 1: projektbezogene CSV (stundenscharf)
   waermelast_pfad: "data/waermelast_beispiel.csv"
-  # Vorrang 2 (waermelast_pfad entfernen): Profil aus Gebaeudetypen ueber lpagg
+  # Vorrang 2 (waermelast_pfad entfernen): Profil aus Gebäudetypen über lpagg
   # (VDI 4655 / BDEW, ERA5-Temperatur). Setup: pip install -e ".[lpagg]"
   lpagg:
-    breitengrad: 53.5           # optional, sonst Standort des Windparks
-    laengengrad: 10.75
-    jahr: 2027                  # Kalenderjahr der Waermelast (Wochentage/Feiertage)
+    breitengrad: 53.5124        # optional, sonst Standort des Windparks
+    laengengrad: 10.6137
+    jahr: 2027                  # Kalenderjahr der Wärmelast (Wochentage/Feiertage)
     feiertage_bundesland: SH
     gebaeude:
       EFH_1:
         house_type: EFH
-        q_heiz_a_kwh: 15000     # je Gebaeude
+        q_heiz_a_kwh: 15000     # je Gebäude
         anzahl: 40
         n_pers: 3
         n_we: 1
@@ -63,16 +63,16 @@ waermebedarf:
 
 waermepumpe:
   jazl: 3.2                     # Jahresarbeitszahl, gilt bei cop_modus "konstant"
-  cop_modus: konstant           # konstant | temperaturabhaengig (COP je Stunde aus ERA5-Lufttemperatur)
-  vorlauftemperatur_c: 70       # nur temperaturabhaengig: Waermenetz-Vorlauf (Carnot-Modell)
-  guetegrad: 0.5                # nur temperaturabhaengig: Anteil am Carnot-COP
-  cop_min: 1.5                  # nur temperaturabhaengig: COP-Grenzen
+  cop_modus: temperaturabhaengig         # konstant | temperaturabhängig (COP je Stunde aus ERA5-Lufttemperatur)
+  vorlauftemperatur_c: 70       # nur temperaturabhängig: Wärmenetz-Vorlauf (Carnot-Modell)
+  guetegrad: 0.5                # nur temperaturabhängig: Anteil am Carnot-COP
+  cop_min: 1.5                  # nur temperaturabhängig: COP-Grenzen
   cop_max: 6.0
-  breitengrad: 53.5             # Standort der WP fuer die ERA5-Temperatur (optional, sonst Windpark)
-  laengengrad: 10.75
+  breitengrad: 53.5124          # Standort der WP für die ERA5-Temperatur (optional, sonst Windpark)
+  laengengrad: 10.6137
   nennleistung_kw: 800
-  verfuegbarkeit: 1.0           # Ausfaelle: Anteil der Jahresstunden mit laufender WP (1.0 = keine Ausfaelle)
-  ausfall_dauer_h: 72           # Laenge eines Ausfallblocks in Stunden (zufaellig verteilt, reproduzierbar)
+  verfuegbarkeit: 0.99          # Ausfälle: Anteil der Jahresstunden mit laufender WP (1.0 = keine Ausfälle)
+  ausfall_dauer_h: 72           # Länge eines Ausfallblocks in Stunden (zufällig verteilt, reproduzierbar)
 
 backup:
   typ: "elektrodenkessel"
@@ -87,36 +87,37 @@ speicher:
 wirtschaft:
   wacc: 0.05
   abschreibungsdauer_jahre: 20
-  netzstrompreis_eur_pro_mwh: 90   # Energiepreis Netzbezug (Rueckfall); Preisvarianten nur in der Sensitivitaet
+  netzstrompreis_eur_pro_mwh: 90   # Energiepreis Netzbezug (Rückfall); Preisvarianten nur in der Sensitivität
+  netzstrom_modus: markt           # fest | markt (stündlicher ENTSO-E-Preis plus Aufschlag)
+  netzstrom_aufschlag_eur_pro_mwh: 0   # nur bei markt
   netzentgelt_eur_pro_mwh: 40
-  leistungspreis_eur_pro_kw_a: 30  # PLATZHALTER: EUR/(kW*a) auf die Jahreshoechstlast des Netzbezugs
-  abgaben_eur_pro_mwh: 0           # Umlagen/Steuern auf Netzbezug, zusaetzlich zum Netzentgelt
+  leistungspreis_eur_pro_kw_a: 30  # PLATZHALTER: EUR/(kW*a) auf die Jahreshöchstlast des Netzbezugs
+  abgaben_eur_pro_mwh: 0           # Umlagen/Steuern auf Netzbezug, zusätzlich zum Netzentgelt
   capex_waermepumpe_eur: 600000
   capex_backup_eur: 150000
   capex_speicher_eur: 200000
   capex_anschluss_eur: 400000      # Direktleitung (nur Direktleitungs-Fall)
-  capex_netzanschluss_eur: 0       # Netzanschluss/-verstaerkung (in beiden Faellen)
+  capex_netzanschluss_eur: 0       # Netzanschluss/-verstärkung (in beiden Fällen)
   opex_fix_eur_pro_jahr: 30000
 
 regulatorik:
   netzentgeltbefreiung_direktanschluss: true   # false: auch der Direktstrom zahlt Netzentgelt
 
 # Preisgesteuerte Direktleitung (nur wirksam ohne Block "ppa"): nur bei Marktpreis <= Schwelle
-# (negativ/sehr niedrig), ausser der Speicher ist fast leer und es wird Waerme gebraucht (Notbetrieb).
+# (negativ/sehr niedrig), außer der Speicher ist fast leer und es wird Wärme gebraucht (Notbetrieb).
 steuerung:
   marktpreis_zone: DE_LU
   marktpreis_cache_ordner: data   # Marktpreise: ENTSO-E, gespeichert als data/marktpreise_<jahr>.csv
   preisschwelle_eur_pro_mwh: 0
-  speicher_untergrenze_stunden: 2 # "fast leer" = 2 Stunden Waermespitzenlast (Vorrang vor *_anteil)
+  speicher_untergrenze_stunden: 2 # "fast leer" = 2 Stunden Wärmespitzenlast (Vorrang vor *_anteil)
   speicher_start_anteil: 0.5
   direktstrom_bepreisung: marktpreis   # marktpreis | fest (dann direktstrompreis_eur_pro_mwh)
 
 # PPA-Betrieb: Strom per PPA mit festem Preis, Abrechnung pay-as-consumed. Verglichen werden
-# (1) Netzbezug ohne PPA, (2) PPA ueber das Netz, (3) PPA mit Direktleitung. Mit PPA entfallen
-# Preisschwelle und Marktpreisreihe (kein Token noetig). Zeile "ppa:" samt Eintraegen entfernen
+# (1) Netzbezug ohne PPA, (2) PPA über das Netz, (3) PPA mit Direktleitung. Mit PPA entfallen
+# Preisschwelle und Marktpreisreihe (kein Token nötig). Zeile "ppa:" samt Einträgen entfernen
 # = preisgesteuerte Betriebsweise.
 ppa:
-  preis_eur_pro_mwh: 60                    # PLATZHALTER: PPA-Preis, in allen PPA-Faellen gleich
-  sleeving_eur_pro_mwh: 0                  # PLATZHALTER: Lieferantenaufschlag, nur PPA ueber das Netz
+  preis_eur_pro_mwh: 60                    # PLATZHALTER: PPA-Preis, in allen PPA-Fällen gleich
   abgaben_direktleitung_eur_pro_mwh: 0     # Abgaben auch auf Direktstrom, z. B. Stromsteuer (WEA > 2 MW)
   # vergleichswert_eur_pro_mwh: 70         # optional: Stromgestehungskosten/Marktwert der WEA

@@ -1,8 +1,8 @@
-"""Katalog der WEA-Typen aus der windpowerlib-Datenbank (fuer die Auswahl in der GUI).
+"""Katalog der WEA-Typen aus der windpowerlib-Datenbank (für die Auswahl in der GUI).
 
 Liest die mitgelieferte Turbinentabelle von windpowerlib (OEDB-Kopie, ohne Internet). Nur Typen mit
 Leistungskurve sind brauchbar. Nennleistung und Rotordurchmesser kommen aus der Datenbank; die
-Nabenhoehe ist dort als Liste der angebotenen Hoehen hinterlegt (z. B. "99; 129; 135; 159").
+Nabenhöhe ist dort als Liste der angebotenen Höhen hinterlegt (z. B. "99; 129; 135; 159").
 """
 
 from __future__ import annotations
@@ -45,6 +45,6 @@ def lade_wea_katalog() -> pd.DataFrame:
 
 
 def bezeichnung(zeile: pd.Series) -> str:
-    """Beschriftung im Auswahlmenue, z. B. "Enercon E-141/4200 (4,2 MW)"."""
+    """Beschriftung im Auswahlmenü, z. B. "Enercon E-141/4200 (4,2 MW)"."""
     mw = f"{zeile['nennleistung_kw'] / 1000:.1f}".replace(".", ",")
     return f"{zeile['hersteller']} {zeile['turbine_type']} ({mw} MW)".strip()

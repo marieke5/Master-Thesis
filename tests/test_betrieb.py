@@ -54,12 +54,12 @@ def test_negativer_preis_deckt_bedarf_und_laedt_speicher():
     b = berechne_bilanz_preisgesteuert(wind, last, preis, _config())
     assert b["direktleitung_aktiv"].iloc[0]
     assert not b["notbetrieb"].iloc[0]
-    # WP-Leistung 1000 kW_th begrenzt: 1000 Waerme, 100 Bedarf, 900 in den Speicher
-    # (Speicher von 500 auf Kapazitaet 1000 -> nur 500 passen)
+    # WP-Leistung 1000 kW_th begrenzt: 1000 Wärme, 100 Bedarf, 900 in den Speicher
+    # (Speicher von 500 auf Kapazität 1000 -> nur 500 passen)
     assert b["speicherstand_kwh"].iloc[0] == pytest.approx(1000)
     assert b["waerme_direkt_kwh"].iloc[0] == pytest.approx(600)
     assert b["direktanschluss_kwh"].iloc[0] == pytest.approx(150)  # 600 / JAZ 4
-    # Direktstrom bei negativem Preis = Erloes
+    # Direktstrom bei negativem Preis = Erlös
     assert b["direktstrom_kosten_eur"].iloc[0] == pytest.approx(0.15 * -20)
 
 
@@ -130,7 +130,7 @@ def test_energieerhalt_waerme():
         - (b["speicherstand_kwh"].diff().fillna(b["speicherstand_kwh"].iloc[0] - 500)
            + b["waerme_aus_speicher_kwh"])
     )
-    # Waerme aus Erzeugung = Bedarf-Deckung direkt + Speicherladung
+    # Wärme aus Erzeugung = Bedarf-Deckung direkt + Speicherladung
     assert (gedeckt >= -1e-6).all()
 
 
@@ -168,7 +168,7 @@ def test_untergrenze_in_stunden_der_spitzenlast():
     wind, last, preis = _reihen([5000], [100], [150])
     b = berechne_bilanz_preisgesteuert(wind, last, preis, cfg)
     assert b["notbetrieb"].iloc[0]
-    # Anteil 10 % haette bei 1000 kWh nur 100 kWh Untergrenze -> kein Notbetrieb
+    # Anteil 10 % hätte bei 1000 kWh nur 100 kWh Untergrenze -> kein Notbetrieb
     cfg2 = _config(speicher_start_anteil=0.15)
     assert not berechne_bilanz_preisgesteuert(wind, last, preis, cfg2)["notbetrieb"].iloc[0]
 

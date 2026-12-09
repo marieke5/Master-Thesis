@@ -1,9 +1,9 @@
-"""COP der Waermepumpe je Stunde: konstant (JAZ) oder temperaturabhaengig mit ERA5-Lufttemperatur.
+"""COP der Wärmepumpe je Stunde: konstant (JAZ) oder temperaturabhängig mit ERA5-Lufttemperatur.
 
-Temperaturabhaengig: Carnot-Modell mit Guetegrad
-``COP = guetegrad * (T_vorlauf + 273,15) / (T_vorlauf - T_quelle)``, begrenzt auf ``cop_min`` bis
-``cop_max``. Waermequelle ist die Aussenluft (ERA5-Lufttemperatur in 2 m am Standort der
-Waermepumpe, Referenzjahr). Standort: ``waermepumpe.breitengrad/laengengrad``, sonst der
+Temperaturabhängig: Carnot-Modell mit Gütegrad
+``COP = gütegrad * (T_vorlauf + 273,15) / (T_vorlauf - T_quelle)``, begrenzt auf ``cop_min`` bis
+``cop_max``. Wärmequelle ist die Außenluft (ERA5-Lufttemperatur in 2 m am Standort der
+Wärmepumpe, Referenzjahr). Standort: ``wärmepumpe.breitengrad/längengrad``, sonst der
 Windpark-Standort (windpowerlib) bzw. der lpagg-Standort.
 """
 
@@ -18,7 +18,7 @@ MODI = ("konstant", "temperaturabhaengig")
 
 
 def cop_aus_temperatur(temperatur_c, wp: WaermepumpeConfig):
-    """COP fuer Quellentemperatur(en) in Grad Celsius (Skalar oder Array)."""
+    """COP für Quellentemperatur(en) in Grad Celsius (Skalar oder Array)."""
     t_vl = wp.vorlauftemperatur_c
     hub = np.maximum(t_vl - np.asarray(temperatur_c, dtype=float), 1.0)  # mind. 1 K Temperaturhub
     cop = wp.guetegrad * (t_vl + 273.15) / hub
@@ -36,12 +36,12 @@ def _standort(config: ToolConfig) -> tuple[float, float]:
     if lp is not None and lp.breitengrad is not None and lp.laengengrad is not None:
         return lp.breitengrad, lp.laengengrad
     raise ValueError(
-        "Der temperaturabhaengige COP braucht einen Standort: waermepumpe.breitengrad/laengengrad setzen."
+        "Der temperaturabhängige COP braucht einen Standort: waermepumpe.breitengrad/laengengrad setzen."
     )
 
 
 def lade_temperatur(config: ToolConfig, jahr: int) -> pd.Series:
-    """ERA5-Lufttemperatur (Grad C, stuendlich) am WP-Standort fuer ``jahr`` (mit Cache)."""
+    """ERA5-Lufttemperatur (Grad C, stündlich) am WP-Standort für ``jahr`` (mit Cache)."""
     from lcoh_tool.config import WindpowerlibConfig
     from lcoh_tool.wetterdaten import lade_wetterdaten
 
@@ -59,7 +59,7 @@ def lade_temperatur(config: ToolConfig, jahr: int) -> pd.Series:
 
 
 def temperatur_auf_index(temperatur: pd.Series, index: pd.DatetimeIndex) -> pd.Series:
-    """Ordnet die Temperaturreihe den Stunden von ``index`` zu (nach Monat/Tag/Stunde, jahresunabhaengig)."""
+    """Ordnet die Temperaturreihe den Stunden von ``index`` zu (nach Monat/Tag/Stunde, jahresunabhängig)."""
     quelle = pd.Series(
         temperatur.to_numpy(),
         index=pd.MultiIndex.from_arrays([temperatur.index.month, temperatur.index.day, temperatur.index.hour]),
@@ -74,7 +74,7 @@ def temperatur_auf_index(temperatur: pd.Series, index: pd.DatetimeIndex) -> pd.S
 
 
 def cop_reihe(config: ToolConfig, index: pd.DatetimeIndex, temperatur: pd.Series | None = None) -> pd.Series:
-    """COP je Stunde von ``index``. ``temperatur`` (Grad C) ueberspringt den ERA5-Abruf (Tests)."""
+    """COP je Stunde von ``index``. ``temperatur`` (Grad C) überspringt den ERA5-Abruf (Tests)."""
     wp = config.waermepumpe
     if wp.cop_modus == "konstant":
         return pd.Series(float(wp.jazl), index=index, name="cop")

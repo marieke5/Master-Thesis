@@ -36,7 +36,7 @@ def test_fall2_minus_fall3_ist_netzentgelt_auf_direktstrom_minus_leitung():
 
 
 def test_breakeven_gegen_ppa_netz_ist_konsistent():
-    cfg = _cfg(sleeving_eur_pro_mwh=2.0)
+    cfg = _cfg()
     e = berechne_projekt(cfg)
     be = e.vergleich.breakeven_vs_ppa_netz_eur
     cfg.wirtschaft.capex_anschluss_eur = be
@@ -80,7 +80,7 @@ def test_verfuegbarkeit_erzeugt_rueckfall():
 def test_waermepumpe_ausfall_kessel_und_netz_uebernehmen():
     cfg = _cfg()
     basis = berechne_projekt(cfg)
-    cfg.waermepumpe.verfuegbarkeit = 1e-9  # ein Ausfallblock ueber den gesamten Zeitraum
+    cfg.waermepumpe.verfuegbarkeit = 1e-9  # ein Ausfallblock über den gesamten Zeitraum
     cfg.waermepumpe.ausfall_dauer_h = len(basis.bilanz)
     e = berechne_projekt(cfg)
     b = e.bilanz
@@ -88,6 +88,6 @@ def test_waermepumpe_ausfall_kessel_und_netz_uebernehmen():
     assert b["strom_wp_direkt_kwh"].sum() == 0 and b["strom_wp_netz_kwh"].sum() == 0
     assert b["strom_bk_direkt_kwh"].sum() + b["strom_bk_netz_kwh"].sum() > 0
     assert e.kennzahlen.wp_ausfall_stunden == len(b)
-    assert any("Waermepumpe faellt" in h for h in e.kennzahlen.hinweise)
-    # Der Kessel braucht pro Waerme mehr Strom als die WP -> mehr Strom, hoehere LCOH
+    assert any("Wärmepumpe fällt" in h for h in e.kennzahlen.hinweise)
+    # Der Kessel braucht pro Wärme mehr Strom als die WP -> mehr Strom, höhere LCOH
     assert e.lcoh.lcoh_eur_pro_mwh > basis.lcoh.lcoh_eur_pro_mwh

@@ -1,17 +1,17 @@
-"""Waermelastprofil aus Gebaeudetypen und -anzahl mit lpagg.
+"""Wärmelastprofil aus Gebäudetypen und -anzahl mit lpagg.
 
-lpagg (https://github.com/jnettels/lpagg, MIT) erzeugt aus Gebaeudetypen
-(VDI 4655 fuer Wohngebaeude, BDEW fuer Gewerbe), Jahresverbraeuchen und der
-ERA5-Temperatur des Referenzjahrs ein stuendliches Lastprofil und beruecksichtigt dabei
-Feiertage, Sommerzeit und die Gleichzeitigkeit mehrerer Gebaeude.
+lpagg (https://github.com/jnettels/lpagg, MIT) erzeugt aus Gebäudetypen
+(VDI 4655 für Wohngebäude, BDEW für Gewerbe), Jahresverbräuchen und der
+ERA5-Temperatur des Referenzjahrs ein stündliches Lastprofil und berücksichtigt dabei
+Feiertage, Sommerzeit und die Gleichzeitigkeit mehrerer Gebäude.
 
-Hier wird nur die Heizwaerme verwendet: Raumheizung (E_th_RH) plus
-Trinkwarmwasser (E_th_TWE) von Wohn- und Gewerbegebaeuden. Kaelte und
-Netzverluste sind nicht enthalten (das Waermenetz selbst liegt ausserhalb des
+Hier wird nur die Heizwärme verwendet: Raumheizung (E_th_RH) plus
+Trinkwarmwasser (E_th_TWE) von Wohn- und Gewerbegebäuden. Kälte und
+Netzverluste sind nicht enthalten (das Wärmenetz selbst liegt außerhalb des
 Scopes des Tools).
 
 lpagg ist optional und nicht auf PyPI: ``pip install -e ".[lpagg]"``.
-Die Rechnung dauert je nach Gebaeudezahl einige Sekunden bis Minuten.
+Die Rechnung dauert je nach Gebäudezahl einige Sekunden bis Minuten.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from lcoh_tool.config import LpaggConfig
 
 
 def _stub_tkinter_falls_noetig() -> None:
-    """lpagg importiert tkinter fuer einen Dateidialog, den wir nicht nutzen.
+    """lpagg importiert tkinter für einen Dateidialog, den wir nicht nutzen.
     Fehlt tkinter (z. B. auf Linux-Servern), wird ein leerer Platzhalter gesetzt."""
     try:
         import tkinter  # noqa: F401
@@ -49,10 +49,10 @@ def baue_lpagg_cfg(
     jahreswaermebedarf_kwh: float | None = None,
     wetter_typ: str = "DWD",
 ) -> dict:
-    """Uebersetzt die Tool-Config in das cfg-Dictionary von lpagg.
+    """Übersetzt die Tool-Config in das cfg-Dictionary von lpagg.
 
-    Fehlt bei einem Gebaeudetyp ``q_heiz_a_kwh``, wird der Gesamtwaermebedarf
-    gleichmaessig auf alle Gebaeude verteilt (Naeherung; die Skalierung auf den
+    Fehlt bei einem Gebäudetyp ``q_heiz_a_kwh``, wird der Gesamtwärmebedarf
+    gleichmäßig auf alle Gebäude verteilt (Näherung; die Skalierung auf den
     Jahreswert folgt am Ende in ``erzeuge_waermelast_lpagg``).
     """
     anzahl_gesamt = sum(g.anzahl for g in cfg.gebaeude.values())
@@ -62,20 +62,20 @@ def baue_lpagg_cfg(
         if q_heiz is None:
             if not jahreswaermebedarf_kwh:
                 raise ValueError(
-                    f"Gebaeude '{name}': q_heiz_a_kwh fehlt und kein jahreswaermebedarf_mwh "
-                    "angegeben, aus dem er sich ableiten liesse."
+                    f"Gebäude '{name}': q_heiz_a_kwh fehlt und kein jahreswaermebedarf_mwh "
+                    "angegeben, aus dem er sich ableiten ließe."
                 )
             q_heiz = jahreswaermebedarf_kwh / anzahl_gesamt
         if g.house_type not in WOHNGEBAEUDE and "calculate" in (g.q_tww_a_kwh, g.w_a_kwh):
             raise ValueError(
-                f"Gebaeude '{name}' ({g.house_type}): Bei Gewerbetypen muessen "
+                f"Gebäude '{name}' ({g.house_type}): Bei Gewerbetypen müssen "
                 "q_tww_a_kwh und w_a_kwh als Zahlen angegeben werden (nicht 'calculate')."
             )
         eintrag = {
             "Q_Heiz_a": q_heiz,
             "Q_TWW_a": g.q_tww_a_kwh,
             "W_a": g.w_a_kwh,
-            "TRY": 4,  # nur formal noetig; die Temperatur kommt aus der ERA5-Wetterdatei
+            "TRY": 4,  # nur formal nötig; die Temperatur kommt aus der ERA5-Wetterdatei
             "house_type": g.house_type,
             "N_Pers": g.n_pers,
             "N_WE": g.n_we,
@@ -117,14 +117,14 @@ def baue_lpagg_cfg(
 def schreibe_era5_als_igs(wetter: pd.DataFrame, pfad: str) -> None:
     """Schreibt die ERA5-Temperatur als lpagg-Wetterdatei (Format "IGS", 8760 Stunden).
 
-    Nur die Lufttemperatur (und Wind/Druck) sind belegt; lpagg nutzt fuer die
+    Nur die Lufttemperatur (und Wind/Druck) sind belegt; lpagg nutzt für die
     Lastverteilung die Temperatur. ERA5 liegt in UTC und wird um eine Stunde auf
-    Mitteleuropaeische Zeit verschoben. Ein 29. Februar entfaellt.
+    Mitteleuropäische Zeit verschoben. Ein 29. Februar entfällt.
     """
     w = wetter.sort_index()
     w = w[~((w.index.month == 2) & (w.index.day == 29))]
     if len(w) != 8760:
-        raise ValueError(f"ERA5-Wetter ergibt {len(w)} statt 8760 Stunden (volles Jahr noetig).")
+        raise ValueError(f"ERA5-Wetter ergibt {len(w)} statt 8760 Stunden (volles Jahr nötig).")
     daten = pd.DataFrame(
         {
             "HOUR": range(1, 8761),
@@ -146,11 +146,11 @@ def erzeuge_waermelast_lpagg(
     jahreswaermebedarf_mwh: float | None = None,
     wetter_standort: tuple[float, float, int] | None = None,
 ) -> pd.Series:
-    """Berechnet die stuendliche Heizwaermelast (kWh) fuer die Gebaeude in ``cfg``.
+    """Berechnet die stündliche Heizwärmelast (kWh) für die Gebäude in ``cfg``.
 
     lpagg liefert die Lastverteilung. Ist ``jahreswaermebedarf_mwh`` gesetzt, wird das
-    Profil auf diese Jahressumme skaliert. ``wetter_standort`` = (Breite, Laenge, Jahr)
-    ist der Standard fuer den ERA5-Abruf, wenn die Config keinen eigenen nennt.
+    Profil auf diese Jahressumme skaliert. ``wetter_standort`` = (Breite, Länge, Jahr)
+    ist der Standard für den ERA5-Abruf, wenn die Config keinen eigenen nennt.
     """
     import tempfile
 
@@ -162,7 +162,7 @@ def erzeuge_waermelast_lpagg(
         from lpagg.agg import aggregator_run, perform_configuration
     except ImportError as fehler:
         raise ImportError(
-            "Fuer die lpagg-Waermelast wird lpagg benoetigt: "
+            "Für die lpagg-Wärmelast wird lpagg benötigt: "
             'pip install -e ".[lpagg]"'
         ) from fehler
 
@@ -177,7 +177,7 @@ def erzeuge_waermelast_lpagg(
         jahr = cfg.wetterjahr or (wetter_standort or (0, 0, None))[2]
         if breite is None or laenge is None or jahr is None:
             raise ValueError(
-                "lpagg braucht breitengrad, laengengrad und wetterjahr fuer die ERA5-Temperatur "
+                "lpagg braucht breitengrad, laengengrad und wetterjahr für die ERA5-Temperatur "
                 "(oder einen Windpark-Block windpowerlib, dessen Werte dann gelten)."
             )
         wetter = lade_wetterdaten(
@@ -203,7 +203,7 @@ def erzeuge_waermelast_lpagg(
         if str(s).startswith(("E_th_RH_", "E_th_TWE_"))
     ]
     if not spalten:
-        raise RuntimeError("lpagg lieferte keine Waermespalten (E_th_RH_*/E_th_TWE_*).")
+        raise RuntimeError("lpagg lieferte keine Wärmespalten (E_th_RH_*/E_th_TWE_*).")
     last = ergebnis[spalten].sum(axis=1)
 
     # lpagg beschriftet Stunden mit dem Stundenende (01:00 ... 00:00 Folgetag);
@@ -213,6 +213,6 @@ def erzeuge_waermelast_lpagg(
 
     if gesamt_kwh:
         if last.sum() <= 0:
-            raise RuntimeError("lpagg-Profil hat keinen Waermebedarf; Skalierung nicht moeglich.")
+            raise RuntimeError("lpagg-Profil hat keinen Wärmebedarf; Skalierung nicht möglich.")
         last = last * (gesamt_kwh / last.sum())
     return last.rename("waermelast_kwh")

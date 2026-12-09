@@ -29,7 +29,7 @@ def test_windpro_gesamt_und_stundenbeginn(tmp_path):
     s = load_erzeugungsprofil(_datei(tmp_path))
     assert s.iloc[0] == pytest.approx(3000.5)  # Dezimalkomma gelesen
     assert str(s.index[0]) == "2023-01-01 00:00:00"  # Stundenende 01:00 -> Beginn 00:00
-    assert str(s.index[-1]) == "2023-12-31 23:00:00"  # 01.01.2024 00:00 gehoert noch zu 2023
+    assert str(s.index[-1]) == "2023-12-31 23:00:00"  # 01.01.2024 00:00 gehört noch zu 2023
 
 
 def test_windpro_je_wea(tmp_path):

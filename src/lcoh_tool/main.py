@@ -1,4 +1,4 @@
-"""CLI-Einstiegspunkt: laedt eine Konfiguration, fuehrt die Berechnung aus
+"""CLI-Einstiegspunkt: lädt eine Konfiguration, führt die Berechnung aus
 (siehe ``projekt.berechne_projekt``) und gibt das Ergebnis aus.
 
 Aufruf:
@@ -14,7 +14,7 @@ from lcoh_tool.projekt import ProjektErgebnis, berechne_projekt
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Techno-oekonomische LCOH-Analyse eines Windpark-Direktanschlusses"
+        description="Techno-ökonomische LCOH-Analyse eines Windpark-Direktanschlusses"
     )
     parser.add_argument(
         "--config",
@@ -31,11 +31,12 @@ def zeige_ergebnis(ergebnis: ProjektErgebnis) -> None:
     w = config.wirtschaft
 
     print(f"Projekt: {config.projektname}")
-    print(f"Jaehrliche Waermemenge: {lcoh.jaehrliche_waermemenge_mwh:.1f} MWh")
+    print(f"Jährliche Wärmemenge: {lcoh.jaehrliche_waermemenge_mwh:.1f} MWh")
     print(f"Kapitalkosten p.a.: {lcoh.jahreskosten_kapital_eur:,.0f} EUR")
     print(f"Betriebskosten p.a.: {lcoh.jahreskosten_betrieb_eur:,.0f} EUR")
     print(f"LCOH Direktanschluss: {lcoh.lcoh_eur_pro_mwh:.1f} EUR/MWh "
-          f"(Netzstrompreis Rueckfall {w.netzstrompreis_eur_pro_mwh:g} EUR/MWh)")
+          + ("(Netzstrom zum Marktpreis plus %g EUR/MWh)" % w.netzstrom_aufschlag_eur_pro_mwh
+             if w.netzstrom_modus == "markt" else f"(Netzstrompreis Rückfall {w.netzstrompreis_eur_pro_mwh:g} EUR/MWh)"))
     print(
         f"Anteil Direktanschluss am Strombedarf: "
         f"{ergebnis.anteil_direktanschluss_prozent:.1f} %"
@@ -48,12 +49,12 @@ def zeige_ergebnis(ergebnis: ProjektErgebnis) -> None:
           f"Break-even Leitungskosten {v.breakeven_leitungskosten_eur:,.0f} EUR")
     if w.leistungspreis_eur_pro_kw_a > 0:
         print(f"  Leistungspreis {w.leistungspreis_eur_pro_kw_a:g} EUR/kW*a: "
-              f"A Spitze {v.referenz.netzbezug_spitze_kw:,.0f} kW ({v.referenz.leistungspreis_kosten_eur:,.0f} EUR/a), "
-              f"B Spitze {ergebnis.lcoh.netzbezug_spitze_kw:,.0f} kW ({ergebnis.lcoh.leistungspreis_kosten_eur:,.0f} EUR/a)")
+              f"A Spitze {v.referenz.netzbezug_spitze_kw:,.0f} kW ({v.referenz.leistungspreis_kosten_eur:,.0f} EUR/Jahr), "
+              f"B Spitze {ergebnis.lcoh.netzbezug_spitze_kw:,.0f} kW ({ergebnis.lcoh.leistungspreis_kosten_eur:,.0f} EUR/Jahr)")
     if v.lcoh_ppa_netz_eur_pro_mwh is not None:
         ppa = ergebnis.config.ppa
         print(f"PPA-Vergleich (fester PPA-Preis {ppa.preis_eur_pro_mwh:g} EUR/MWh, pay-as-consumed), EUR/MWh:")
-        print("  Fall 1 = Netzbezug ohne PPA, Fall 2 = PPA ueber das Netz, Fall 3 = PPA mit Direktleitung")
+        print("  Fall 1 = Netzbezug ohne PPA, Fall 2 = PPA über das Netz, Fall 3 = PPA mit Direktleitung")
         print(f"  Fall 1 {v.lcoh_netzbezug_eur_pro_mwh:.1f}, "
               f"Fall 2 {v.lcoh_ppa_netz_eur_pro_mwh:.1f}, "
               f"Fall 3 {v.lcoh_direktleitung_eur_pro_mwh:.1f}; "
@@ -63,26 +64,26 @@ def zeige_ergebnis(ergebnis: ProjektErgebnis) -> None:
               f"Fall 2 {v.ppa_netz_spitze_kw:,.0f}, Fall 3 {ergebnis.lcoh.netzbezug_spitze_kw:,.0f}")
     befreit = ergebnis.config.regulatorik.netzentgeltbefreiung_direktanschluss
     print(f"  Annahme: Direktstrom {'netzentgeltfrei' if befreit else 'MIT Netzentgelt'}; "
-          "Netzbezug (Rueckfall) zahlt immer Netzentgelt.")
+          "Netzbezug (Rückfall) zahlt immer Netzentgelt.")
     urteil = "LOHNT SICH" if v.direktleitung_lohnt_sich else "lohnt sich NICHT"
-    gegen = " gegen PPA ueber das Netz" if v.lcoh_ppa_netz_eur_pro_mwh is not None else ""
+    gegen = " gegen PPA über das Netz" if v.lcoh_ppa_netz_eur_pro_mwh is not None else ""
     print(f"  => Direktleitung {urteil}{gegen} "
           f"(angesetzte Leitungskosten {v.leitungskosten_aktuell_eur:,.0f} EUR).")
 
     k = ergebnis.kennzahlen
-    print("Kennzahlen zur Plausibilitaet:")
-    print(f"  Windstrom: {k.erzeugung_mwh:,.0f} MWh/a, Spitze {k.erzeugung_spitze_kw:,.0f} kW, "
+    print("Kennzahlen zur Plausibilität:")
+    print(f"  Windstrom: {k.erzeugung_mwh:,.0f} MWh/Jahr, Spitze {k.erzeugung_spitze_kw:,.0f} kW, "
           f"{k.erzeugung_volllaststunden:,.0f} Volllaststunden")
-    print(f"  Waermebedarf: {k.waermebedarf_mwh:,.0f} MWh/a, Spitzenlast {k.waermelast_spitze_kw:,.0f} kW")
-    print(f"  Strombedarf Waermepumpe: {k.strombedarf_wp_mwh:,.0f} MWh/a, "
+    print(f"  Wärmebedarf: {k.waermebedarf_mwh:,.0f} MWh/Jahr, Spitzenlast {k.waermelast_spitze_kw:,.0f} kW")
+    print(f"  Strombedarf Wärmepumpe: {k.strombedarf_wp_mwh:,.0f} MWh/Jahr, "
           f"Spitze {k.strombedarf_wp_spitze_kw:,.0f} kW")
-    print(f"  Rueckfallstrom: {k.rueckfall_mwh:,.1f} MWh/a in {k.rueckfall_stunden} Stunden")
+    print(f"  Rückfallstrom: {k.rueckfall_mwh:,.1f} MWh/Jahr in {k.rueckfall_stunden} Stunden")
     if k.wp_ausfall_stunden:
-        print(f"  Waermepumpe nicht verfuegbar (Wartung/Stoerung): {k.wp_ausfall_stunden} Stunden")
+        print(f"  Wärmepumpe nicht verfügbar (Wartung/Störung): {k.wp_ausfall_stunden} Stunden")
     if ergebnis.config.ppa is not None:
-        print(f"PPA-Betrieb: Direktleitung nutzt Windstrom, wann immer er verfuegbar ist "
+        print(f"PPA-Betrieb: Direktleitung nutzt Windstrom, wann immer er verfügbar ist "
               f"({k.direktleitung_stunden} h); Direktstrom {k.direktstrom_mwh:,.0f} MWh, "
-              f"Rueckfall {k.rueckfall_mwh:,.1f} MWh in {k.rueckfall_stunden} h")
+              f"Rückfall {k.rueckfall_mwh:,.1f} MWh in {k.rueckfall_stunden} h")
     elif ergebnis.config.steuerung is not None:
         st = ergebnis.config.steuerung
         print(f"Preisgesteuerte Direktleitung (Schwelle {st.preisschwelle_eur_pro_mwh:g} EUR/MWh):")
@@ -92,7 +93,7 @@ def zeige_ergebnis(ergebnis: ProjektErgebnis) -> None:
         print(f"  Direktstrom: {k.direktstrom_mwh:,.0f} MWh, Kosten {k.direktstrom_kosten_eur:,.0f} EUR "
               f"(Durchschnitt {k.direktstrom_durchschnittspreis_eur_mwh:.1f} EUR/MWh)")
         if k.deckungsluecke_mwh > 0:
-            print(f"  Ungedeckte Waerme: {k.deckungsluecke_mwh:,.1f} MWh")
+            print(f"  Ungedeckte Wärme: {k.deckungsluecke_mwh:,.1f} MWh")
     for hinweis in k.hinweise:
         print(f"  Hinweis: {hinweis}")
 

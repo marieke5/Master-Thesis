@@ -19,7 +19,7 @@ def test_load_waermebedarf_laenge_und_typ():
 def test_synthetische_waermelast_summe_stimmt():
     lastprofil = synthetische_waermelast(jahreswaermebedarf_mwh=3500)
     assert len(lastprofil) == 8760
-    # Summe entspricht (bis auf Rundung) dem vorgegebenen Jahreswaermebedarf
+    # Summe entspricht (bis auf Rundung) dem vorgegebenen Jahreswärmebedarf
     assert lastprofil.sum() == pytest_approx_mwh(3500)
 
 

@@ -1,17 +1,17 @@
-"""Einlesen bzw. Bereitstellen der stundenscharfen Waermelast.
+"""Einlesen bzw. Bereitstellen der stundenscharfen Wärmelast.
 
 Drei Wege sind vorgesehen (siehe Config und ``projekt.py``):
 1. Eine vorliegende stundenscharfe CSV-Zeitreihe wird direkt eingelesen.
-2. Gebaeudetypen und -anzahl: Profil ueber lpagg (``lastprofil_lpagg.py``).
-3. Fallback: aus dem Gesamtwaermebedarf wird ueber ein einfaches saisonales
+2. Gebäudetypen und -anzahl: Profil über lpagg (``lastprofil_lpagg.py``).
+3. Fallback: aus dem Gesamtwärmebedarf wird über ein einfaches saisonales
    Muster eine stundenscharfe Lastkurve erzeugt.
 
 Die aktuell hinterlegte Lastverteilung ist ein Platzhalter (einfaches
 saisonales Muster) und TODO: durch ein echtes Referenzprofil aus der App
-nPro ersetzen, sobald der Export vorliegt. Die Gebaeudeanzahl wird bereits
+nPro ersetzen, sobald der Export vorliegt. Die Gebäudeanzahl wird bereits
 als Parameter durchgereicht, auch wenn die Platzhalter-Verteilung sie noch
-nicht nutzt - sobald das nPro-Profil nach Gebaeudetyp/-groesse differenziert,
-kann es hier eingebaut werden, ohne die Schnittstelle zu aendern.
+nicht nutzt - sobald das nPro-Profil nach Gebäudetyp/-größe differenziert,
+kann es hier eingebaut werden, ohne die Schnittstelle zu ändern.
 """
 
 from __future__ import annotations
@@ -28,22 +28,22 @@ STUNDEN_PRO_JAHR = 8760
 
 @dataclass
 class GebaeudeLastparameter:
-    """Eingabe fuer die Lastverteilung: Gesamtwaermebedarf + Gebaeudeanzahl."""
+    """Eingabe für die Lastverteilung: Gesamtwärmebedarf + Gebäudeanzahl."""
 
     gesamtwaermebedarf_mwh: float
     anzahl_gebaeude: int = 1
 
 
 def load_waermebedarf(pfad: str | Path | Any) -> pd.Series:
-    """Laedt eine stundenscharfe Waermelast-Zeitreihe aus CSV.
+    """Lädt eine stundenscharfe Wärmelast-Zeitreihe aus CSV.
 
     Erwartet die Spalten ``zeitstempel`` und ``waermelast_kwh``. ``pfad`` ist
-    ein Dateipfad oder ein geoeffnetes Dateiobjekt (z. B. GUI-Upload).
+    ein Dateipfad oder ein geöffnetes Dateiobjekt (z. B. GUI-Upload).
     """
     if isinstance(pfad, (str, Path)):
         pfad = Path(pfad)
         if not pfad.exists():
-            raise FileNotFoundError(f"Waermelastprofil nicht gefunden: {pfad}")
+            raise FileNotFoundError(f"Wärmelastprofil nicht gefunden: {pfad}")
 
     df = pd.read_csv(pfad)
     fehlende = {"zeitstempel", "waermelast_kwh"} - set(df.columns)
@@ -65,8 +65,8 @@ def synthetische_waermelast(
     """Erzeugt eine stark vereinfachte synthetische Jahreslastkurve.
 
     Platzhalter, solange kein reales Lastprofil vorliegt: verteilt den
-    Jahreswaermebedarf ueber ein einfaches saisonales Muster (mehr Last im
-    Winter, weniger im Sommer). Fuer die Masterarbeit spaeter durch ein
+    Jahreswärmebedarf über ein einfaches saisonales Muster (mehr Last im
+    Winter, weniger im Sommer). Für die Masterarbeit später durch ein
     Referenzlastprofil (z. B. VDI 4655/2067) zu ersetzen.
     """
     zeitstempel = pd.date_range(
@@ -89,17 +89,17 @@ def lastverteilung_platzhalter(
     parameter: GebaeudeLastparameter,
     jahr: int = 2027,
 ) -> pd.Series:
-    """Platzhalter fuer die "Lastverteilung Norddeutschland".
+    """Platzhalter für die "Lastverteilung Norddeutschland".
 
-    Nimmt Gesamtwaermebedarf + Gebaeudeanzahl entgegen (so wie im Tool-Ablauf
-    vorgesehen) und verteilt den Gesamtwaermebedarf aktuell ueber dasselbe
+    Nimmt Gesamtwärmebedarf + Gebäudeanzahl entgegen (so wie im Tool-Ablauf
+    vorgesehen) und verteilt den Gesamtwärmebedarf aktuell über dasselbe
     einfache saisonale Muster wie ``synthetische_waermelast`` - die
-    Gebaeudeanzahl geht noch nicht in die Form der Kurve ein, nur in die
+    Gebäudeanzahl geht noch nicht in die Form der Kurve ein, nur in die
     Dokumentation der Schnittstelle.
 
     TODO: durch das Referenzprofil aus nPro ersetzen, sobald der Export
-    vorliegt. Sobald dieses Profil nach Gebaeudetyp/-anzahl differenziert,
-    kann ``parameter.anzahl_gebaeude`` hier tatsaechlich verwendet werden,
-    ohne dass sich main.py oder die Config aendern muessen.
+    vorliegt. Sobald dieses Profil nach Gebäudetyp/-anzahl differenziert,
+    kann ``parameter.anzahl_gebaeude`` hier tatsächlich verwendet werden,
+    ohne dass sich main.py oder die Config ändern müssen.
     """
     return synthetische_waermelast(parameter.gesamtwaermebedarf_mwh, jahr)

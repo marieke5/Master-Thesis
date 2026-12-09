@@ -19,7 +19,7 @@ def test_annuitaetsfaktor_ohne_zins_ist_gleichverteilung():
 
 def test_annuitaetsfaktor_mit_zins_plausibler_bereich():
     af = annuitaetsfaktor(wacc=0.05, laufzeit_jahre=20)
-    assert 0.05 < af < 0.10  # grobe Plausibilitaetsgrenze
+    assert 0.05 < af < 0.10  # grobe Plausibilitätsgrenze
 
 
 def test_berechne_lcoh_ohne_rueckfallstrom():
@@ -49,8 +49,8 @@ def test_berechne_lcoh_ohne_rueckfallstrom():
 
     ergebnis = berechne_lcoh(bilanz, config)
 
-    # Kapitalkosten p.a.: 10000/10 = 1000; Betriebskosten: 100 (kein Rueckfallstrom,
-    # daher unabhaengig vom Netzstrompreis); Waermemenge: 2000 kWh = 2 MWh
+    # Kapitalkosten p.a.: 10000/10 = 1000; Betriebskosten: 100 (kein Rückfallstrom,
+    # daher unabhängig vom Netzstrompreis); Wärmemenge: 2000 kWh = 2 MWh
     # -> LCOH = 1100 / 2 = 550 EUR/MWh.
     assert ergebnis.lcoh_eur_pro_mwh == pytest.approx(550.0)
 
@@ -60,7 +60,7 @@ def test_berechne_lcoh_nutzt_netzstrompreis():
         {
             "waermelast_kwh": [1000.0],
             "direktanschluss_kwh": [0.0],
-            "rueckfall_kwh": [1000.0],  # voller Rueckfall, Szenarien wirken direkt
+            "rueckfall_kwh": [1000.0],  # voller Rückfall, Szenarien wirken direkt
         }
     )
     config = ToolConfig(
@@ -80,7 +80,7 @@ def test_berechne_lcoh_nutzt_netzstrompreis():
 
     ergebnis = berechne_lcoh(bilanz, config)
 
-    # 1 MWh Rueckfallstrom, kein Netzentgelt -> Betriebskosten = Netzstrompreis selbst
+    # 1 MWh Rückfallstrom, kein Netzentgelt -> Betriebskosten = Netzstrompreis selbst
     assert ergebnis.lcoh_eur_pro_mwh == pytest.approx(90.0)
     config.wirtschaft.netzstrompreis_eur_pro_mwh = 130.0
     assert berechne_lcoh(bilanz, config).lcoh_eur_pro_mwh == pytest.approx(130.0)

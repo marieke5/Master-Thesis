@@ -3,24 +3,24 @@
 Regel (siehe ``config.SteuerungConfig``):
 
 * **Direktleitung aktiv**, wenn der Marktpreis der Stunde <= Preisschwelle liegt
-  (negativ oder sehr niedrig). Dann wird Waerme erzeugt, der Bedarf gedeckt und
-  der Waermespeicher bis zur Kapazitaet geladen.
-* **Notbetrieb**, wenn der Preis ueber der Schwelle liegt, der Speicher aber
-  fast leer ist (Fuellstand <= Untergrenze) und Waerme gebraucht wird. Dann wird
+  (negativ oder sehr niedrig). Dann wird Wärme erzeugt, der Bedarf gedeckt und
+  der Wärmespeicher bis zur Kapazität geladen.
+* **Notbetrieb**, wenn der Preis über der Schwelle liegt, der Speicher aber
+  fast leer ist (Füllstand <= Untergrenze) und Wärme gebraucht wird. Dann wird
   nur der aktuelle Bedarf aus Windstrom gedeckt (keine Speicherladung).
 * Sonst deckt der Speicher den Bedarf.
 
 Reihenfolge der Bedarfsdeckung je Stunde: Direktstrom -> Speicher -> Netzbezug
-(Rueckfallstrom, mit Netzentgelt). Waermepumpe wird vor dem Elektrodenkessel
-eingesetzt; ``nennleistung_kw`` von Waermepumpe und Backup gilt als thermische
-Leistung, die Speicherkapazitaet als thermische Kapazitaet. Direktstrom wird zum
-Marktpreis der Stunde bewertet (Opportunitaetskosten; negativ = Erloes). Mit
+(Rückfallstrom, mit Netzentgelt). Wärmepumpe wird vor dem Elektrodenkessel
+eingesetzt; ``nennleistung_kw`` von Wärmepumpe und Backup gilt als thermische
+Leistung, die Speicherkapazität als thermische Kapazität. Direktstrom wird zum
+Marktpreis der Stunde bewertet (Opportunitätskosten; negativ = Erlös). Mit
 ``regulatorik.netzentgeltbefreiung_direktanschluss: false`` kommt das Netzentgelt dazu.
-Der Netzbezug (Rueckfallstrom) zahlt immer Netzentgelt.
+Der Netzbezug (Rückfallstrom) zahlt immer Netzentgelt.
 
 Annahmen/Vereinfachungen: Speicher startet mit ``speicher_start_anteil``; der
-Endfuellstand wird nicht bilanziert; Wind, der nicht verbraucht wird, bleibt
-ausserhalb der Betrachtung.
+Endfüllstand wird nicht bilanziert; Wind, der nicht verbraucht wird, bleibt
+außerhalb der Betrachtung.
 """
 
 from __future__ import annotations
@@ -53,8 +53,8 @@ def berechne_bilanz_preisgesteuert(
     fehlend = int(preis.isna().sum())
     if fehlend:
         raise ValueError(
-            f"Marktpreise fehlen fuer {fehlend} von {len(index)} Stunden der Waermelast "
-            "(Zeitbasis und Jahr der Preisreihe pruefen)."
+            f"Marktpreise fehlen für {fehlend} von {len(index)} Stunden der Wärmelast "
+            "(Zeitbasis und Jahr der Preisreihe prüfen)."
         )
     wind = erzeugung_kwh.reindex(index).fillna(0.0).to_numpy()
     last = waermelast_kwh.to_numpy()
@@ -64,7 +64,7 @@ def berechne_bilanz_preisgesteuert(
         cop.reindex(index).to_numpy(dtype=float) if cop is not None else np.full(len(index), config.waermepumpe.jazl)
     )
     p_wp_nenn = config.waermepumpe.nennleistung_kw
-    # Wartung/Stoerung der Waermepumpe: in Ausfallstunden hat sie keine Leistung.
+    # Wartung/Störung der Wärmepumpe: in Ausfallstunden hat sie keine Leistung.
     wp_ok = waermepumpe_betriebsbereit(index, config.waermepumpe).to_numpy()
     eta = config.backup.wirkungsgrad
     p_bk = config.backup.nennleistung_kw
@@ -74,8 +74,8 @@ def berechne_bilanz_preisgesteuert(
         untergrenze = min(st.speicher_untergrenze_stunden * float(last.max()), kap)
     else:
         untergrenze = st.speicher_untergrenze_anteil * kap
-    # Mit PPA ist Windstrom immer guenstiger als Netzbezug: Direktleitung nutzt ihn, wann
-    # immer er verfuegbar ist (Preisschwelle entfaellt).
+    # Mit PPA ist Windstrom immer günstiger als Netzbezug: Direktleitung nutzt ihn, wann
+    # immer er verfügbar ist (Preisschwelle entfällt).
     max_lade = config.speicher.max_ladeleistung_kw
     max_lade = float("inf") if max_lade is None else float(max_lade)
     schwelle = float("inf") if ppa is not None else st.preisschwelle_eur_pro_mwh
@@ -89,11 +89,11 @@ def berechne_bilanz_preisgesteuert(
     waerme_direkt = [0.0] * n
     aus_speicher = [0.0] * n
     luecke = [0.0] * n
-    wp_direkt = [0.0] * n  # Strom (kWh) je Erzeuger und Quelle, fuer Auswertungen/Plots
+    wp_direkt = [0.0] * n  # Strom (kWh) je Erzeuger und Quelle, für Auswertungen/Plots
     bk_direkt = [0.0] * n
     wp_netz = [0.0] * n
     bk_netz = [0.0] * n
-    beladung = [0.0] * n  # tatsaechlich in den Speicher geladene Waerme (kWh)
+    beladung = [0.0] * n  # tatsächlich in den Speicher geladene Wärme (kWh)
 
     s = st.speicher_start_anteil * kap
     for i in range(n):
@@ -111,8 +111,8 @@ def berechne_bilanz_preisgesteuert(
         if aktiv[i]:
             ziel = q + min(max(kap - s, 0.0), max_lade) if niedrig else q
             hw = min(p_wp, ziel, w * jazl)
-            # Mit PPA (Strom immer kostenpflichtig) laedt nur die Waermepumpe den Speicher; der
-            # Kessel (Wirkungsgrad ~1) springt nur fuer die aktuelle Last ein.
+            # Mit PPA (Strom immer kostenpflichtig) lädt nur die Wärmepumpe den Speicher; der
+            # Kessel (Wirkungsgrad ~1) springt nur für die aktuelle Last ein.
             hb_ziel = max(q - hw, 0.0) if ppa is not None else ziel - hw
             hb = min(p_bk, hb_ziel, (w - hw / jazl) * eta)
             direkt[i] = hw / jazl + hb / eta
@@ -152,7 +152,7 @@ def berechne_bilanz_preisgesteuert(
     else:
         strompreis = preis.astype(float)
         if not config.regulatorik.netzentgeltbefreiung_direktanschluss:
-            # Ohne Befreiung faellt auf den Direktstrom ebenfalls Netzentgelt an.
+            # Ohne Befreiung fällt auf den Direktstrom ebenfalls Netzentgelt an.
             strompreis = strompreis + config.wirtschaft.netzentgelt_eur_pro_mwh
 
     return pd.DataFrame(

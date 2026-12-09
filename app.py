@@ -1,12 +1,12 @@
-"""Streamlit-Oberflaeche fuer das LCOH-Tool.
+"""Streamlit-Oberfläche für das LCOH-Tool.
 
 Start (im Repo-Ordner, venv aktiv):
     pip install -e ".[gui]"
     streamlit run app.py
 
-Zwei Seiten: **Eingabe** (alle Parameter, Karte fuer die Standorte, Uploads) und **Ergebnis**
-(Kennzahlen, Vergleich, Zeitreihen). Grundlage ist genau eine vollstaendige Config
-(``config/parameter.yaml``); die Maske ueberschreibt deren Werte. Gerechnet wird mit derselben Funktion
+Zwei Seiten: **Eingabe** (alle Parameter, Karte für die Standorte, Uploads) und **Ergebnis**
+(Kennzahlen, Vergleich, Zeitreihen). Grundlage ist genau eine vollständige Config
+(``config/parameter.yaml``); die Maske überschreibt deren Werte. Gerechnet wird mit derselben Funktion
 wie in der Kommandozeile (``berechne_projekt``). Alle vorbelegten Zahlen sind Platzhalter.
 """
 
@@ -41,8 +41,8 @@ CONFIG_PFAD = Path(__file__).parent / "config" / "parameter.yaml"
 GEBAEUDETYPEN = ["EFH", "MFH", "GHD/G1", "GHA/G4"]  # weitere BDEW-Typen: in der YAML-Config
 WOHNGEBAEUDE = ("EFH", "MFH")
 BUNDESLAENDER = ["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"]
-QUELLEN_WIND = ["CSV/WindPRO-Upload", "windpowerlib (Schnellabschätzung)"]
-QUELLEN_LAST = ["CSV-Upload", "lpagg (Gebäudetypen wählen)", "Gesamtwärmebedarf pro Jahr (Platzhalter-Profil)"]
+QUELLEN_WIND = ["windpowerlib (Schnellabschätzung)", "CSV/WindPRO-Upload"]
+QUELLEN_LAST = ["Gesamtwärmebedarf pro Jahr", "lpagg (Gebäudetypen wählen)", "CSV-Upload"]
 MODI = ["PPA (fester Preis)", "Marktpreisgesteuert (ENTSO-E)"]
 
 st.set_page_config(page_title="LCOH-Tool", layout="wide")
@@ -60,6 +60,7 @@ def zustand() -> tuple:
             "quelle_wind": QUELLEN_WIND[0],
             "quelle_last": QUELLEN_LAST[0],
             "modus": MODI[0] if s["cfg"].ppa is not None else MODI[1],
+            "modus_netz": MODI[0] if s["cfg"].wirtschaft.netzstrom_modus == "fest" else MODI[1],
             "waermenetz": (lp.breitengrad, lp.laengengrad) if lp and lp.breitengrad else (wl.breitengrad, wl.laengengrad),
         }
         s["uploads"] = {"wind": None, "last": None}
@@ -68,7 +69,7 @@ def zustand() -> tuple:
 
 
 def merke_upload(uploads: dict, schluessel: str, datei) -> None:
-    """Behaelt den Inhalt eines Uploads auch nach einem Seitenwechsel."""
+    """Behält den Inhalt eines Uploads auch nach einem Seitenwechsel."""
     if datei is not None:
         uploads[schluessel] = (datei.name, datei.getvalue())
     if uploads[schluessel] is not None:
@@ -112,7 +113,7 @@ def _zug_melder_klasse():
 
 
 def karte_standorte(cfg, E) -> None:
-    """Karte mit Windpark und Waermenetz; Klick setzt den gewaehlten Standort."""
+    """Karte mit Windpark und Wärmeerzeuger; Klick setzt den gewählten Standort."""
     wl = cfg.windpark.windpowerlib
     wind = (wl.breitengrad, wl.laengengrad)
     netz = E["waermenetz"]
@@ -126,18 +127,18 @@ def karte_standorte(cfg, E) -> None:
             st.warning('Für die Karte: pip install -e ".[gui]" (streamlit-folium).')
             st.map(pd.DataFrame({"lat": [wind[0], netz[0]], "lon": [wind[1], netz[1]]}))
         else:
-            if E.get("karte_start") is None:  # erste Ansicht: beide Standorte im Bild, danach nie mehr geaendert
+            if E.get("karte_start") is None:  # erste Ansicht: beide Standorte im Bild, danach nie mehr geändert
                 km = abstand_km(wind, netz)
                 E["karte_start"] = (((wind[0] + netz[0]) / 2, (wind[1] + netz[1]) / 2),
                                     12 if km < 5 else 10 if km < 20 else 9 if km < 60 else 7)
             mitte, zoom = E["karte_start"]
-            # Die Karte selbst bleibt unveraendert; Pins und Linie liegen in einer FeatureGroup, die
+            # Die Karte selbst bleibt unverändert; Pins und Linie liegen in einer FeatureGroup, die
             # streamlit-folium ohne Neuaufbau der Karte aktualisiert. So bleibt der Ausschnitt beim
             # Schwenken, Zoomen und Verschieben der Pins erhalten.
             karte = folium.Map(location=mitte, zoom_start=zoom, control_scale=True)
             standorte = folium.FeatureGroup(name="Standorte")
             for pos, name, farbe, symbol in ((wind, "Windpark", "green", "bolt"),
-                                             (netz, "Wärmenetz", "red", "fire")):
+                                             (netz, "Wärmeerzeuger", "red", "fire")):
                 marker = folium.Marker(pos, tooltip=name, draggable=True,
                                        icon=folium.Icon(color=farbe, icon=symbol, prefix="fa"))
                 marker.add_to(standorte)
@@ -148,7 +149,7 @@ def karte_standorte(cfg, E) -> None:
                                 returned_objects=["last_object_clicked", "last_object_clicked_tooltip"])
             gezogen = antwort.get("last_object_clicked") if antwort else None
             name = antwort.get("last_object_clicked_tooltip") if antwort else None
-            if gezogen and name in ("Windpark", "Wärmenetz") and gezogen != E.get("letzter_zug"):
+            if gezogen and name in ("Windpark", "Wärmeerzeuger") and gezogen != E.get("letzter_zug"):
                 E["letzter_zug"] = gezogen
                 neu = (round(gezogen["lat"], 4), round(gezogen["lng"], 4))
                 if name == "Windpark":
@@ -159,28 +160,28 @@ def karte_standorte(cfg, E) -> None:
 
     with links:
         st.caption("Standort setzen: Koordinaten eingeben oder die Pins auf der Karte ziehen.")
-        st.markdown("**Windpark**")
+        st.markdown(":green[:material/location_on:] **Windpark**")
         c1, c2 = st.columns(2)
         wl.breitengrad = c1.number_input("Breitengrad Windpark", -90.0, 90.0, float(wl.breitengrad), 0.0001,
                                          format="%.4f")
         wl.laengengrad = c2.number_input("Längengrad Windpark", -180.0, 180.0, float(wl.laengengrad), 0.0001,
                                          format="%.4f")
-        st.markdown("**Wärmenetz / Wärmeerzeuger**")
+        st.markdown(":red[:material/location_on:] **Wärmeerzeuger**")
         c3, c4 = st.columns(2)
-        lat = c3.number_input("Breitengrad Wärmenetz", -90.0, 90.0, float(E["waermenetz"][0]), 0.0001,
+        lat = c3.number_input("Breitengrad Wärmeerzeuger", -90.0, 90.0, float(E["waermenetz"][0]), 0.0001,
                               format="%.4f")
-        lon = c4.number_input("Längengrad Wärmenetz", -180.0, 180.0, float(E["waermenetz"][1]), 0.0001,
+        lon = c4.number_input("Längengrad Wärmeerzeuger", -180.0, 180.0, float(E["waermenetz"][1]), 0.0001,
                               format="%.4f")
         E["waermenetz"] = (lat, lon)
-        st.metric("Luftlinie Windpark - Wärmenetz", f"{abstand_km((wl.breitengrad, wl.laengengrad), E['waermenetz']):.1f} km")
-        st.caption("Der Windpark-Standort steuert das ERA5-Wetter für windpowerlib, der Wärmenetz-Standort die "
+        st.metric("Luftlinie Windpark - Wärmeerzeuger", f"{abstand_km((wl.breitengrad, wl.laengengrad), E['waermenetz']):.1f} km")
+        st.caption("Der Windpark-Standort steuert das ERA5-Wetter für windpowerlib, der Wärmeerzeuger-Standort die "
                    "ERA5-Temperatur für lpagg. Die Entfernung ist ein Anhaltspunkt für die Leitungskosten.")
 
 
 # ------------------------------------------------------------------ WEA-Auswahl
 def wea_auswahl(wl: WindpowerlibConfig) -> None:
-    """WEA-Typen des Parks (alle am selben Waermeerzeuger): je Typ Dropdown mit Typ, Nabenhoehe und Anzahl;
-    Leistung und Nabenhoehe erscheinen automatisch. Mehrere Typen werden im Profil aufsummiert."""
+    """WEA-Typen des Parks (alle am selben Wärmeerzeuger): je Typ Dropdown mit Typ, Nabenhöhe und Anzahl;
+    Leistung und Nabenhöhe erscheinen automatisch. Mehrere Typen werden im Profil aufsummiert."""
     try:
         from lcoh_tool.wea_katalog import bezeichnung, lade_wea_katalog
 
@@ -251,7 +252,7 @@ def seite_eingabe() -> None:
 
     with t_standort:
         if cfg.windpark.windpowerlib is None:
-            cfg.windpark.windpowerlib = WindpowerlibConfig(breitengrad=53.5, laengengrad=10.6)
+            cfg.windpark.windpowerlib = WindpowerlibConfig(breitengrad=53.5209, laengengrad=10.6068)
         karte_standorte(cfg, E)
 
     with t_profile:
@@ -262,7 +263,7 @@ def seite_eingabe() -> None:
         st.subheader("Winderzeugung")
         E["quelle_wind"] = st.radio("Quelle", QUELLEN_WIND, index=QUELLEN_WIND.index(E["quelle_wind"]),
                                     horizontal=True)
-        if E["quelle_wind"] == QUELLEN_WIND[0]:
+        if E["quelle_wind"] == QUELLEN_WIND[1]:
             cfg.windpark.quelle = "csv"
             merke_upload(U, "wind", st.file_uploader("Erzeugungsprofil (CSV oder WindPRO-Export)", type=["csv", "txt"]))
             cfg.windpark.windpro_block = st.radio(
@@ -283,7 +284,7 @@ def seite_eingabe() -> None:
         st.subheader("Wärmelast")
         E["quelle_last"] = st.radio("Quelle", QUELLEN_LAST, index=QUELLEN_LAST.index(E["quelle_last"]),
                                     horizontal=True)
-        if E["quelle_last"] == QUELLEN_LAST[0]:
+        if E["quelle_last"] == QUELLEN_LAST[2]:
             merke_upload(U, "last", st.file_uploader("Wärmelast (CSV: zeitstempel, waermelast_kwh)", type=["csv"]))
             if U["last"] is None:
                 st.error("Keine Wärmelast hochgeladen. Bitte eine CSV-Datei hochladen.")
@@ -304,13 +305,13 @@ def seite_eingabe() -> None:
             st.markdown("<span class='technik-trenner'></span>", unsafe_allow_html=True)
             st.markdown("**Wärmepumpe**")
             wp = cfg.waermepumpe
-            cop_text = {"konstant": "Konstant (JAZ)", "temperaturabhaengig": "Temperaturabhängig (ERA5)"}
+            cop_text = {"konstant": "Konstant (Jahresarbeitszahl)", "temperaturabhaengig": "Temperaturabhängig (ERA5)"}
             wp.cop_modus = {v: k for k, v in cop_text.items()}[st.radio(
                 "COP-Modell", list(cop_text.values()), index=list(cop_text).index(wp.cop_modus),
-                help="Temperaturabhängig: COP je Stunde aus der ERA5-Lufttemperatur am Wärmenetz-Standort "
+                help="Temperaturabhängig: COP je Stunde aus der ERA5-Lufttemperatur am Standort des Wärmeerzeugers "
                      "(Wärmequelle Außenluft), Referenzjahr.")]
             if wp.cop_modus == "konstant":
-                wp.jazl = st.number_input("JAZ", 1.0, 8.0, float(wp.jazl), 0.1)
+                wp.jazl = st.number_input("Jahresarbeitszahl", 1.0, 8.0, float(wp.jazl), 0.1)
             else:
                 wp.vorlauftemperatur_c = st.number_input("Vorlauftemperatur [°C]", 30.0, 120.0,
                                                          float(wp.vorlauftemperatur_c), 1.0)
@@ -321,16 +322,13 @@ def seite_eingabe() -> None:
                 beispiel = cop_aus_temperatur([-5.0, 0.0, 10.0, 20.0], wp)
                 st.caption("COP bei -5 / 0 / 10 / 20 °C Außentemperatur: "
                            + " / ".join(f"{c:.2f}".replace(".", ",") for c in beispiel)
-                           + ". Temperatur: ERA5 am Wärmenetz-Standort (Tab Standort); erster Abruf dauert.")
+                           + ". Temperatur: ERA5 am Standort des Wärmeerzeugers (Tab Standort); erster Abruf dauert.")
             wp.nennleistung_kw = st.number_input("Nennleistung WP [kW]", 0.0, value=float(wp.nennleistung_kw))
             wp.verfuegbarkeit = st.slider(
-                "Verfügbarkeit WP (Ausfälle)", 0.80, 1.0, float(wp.verfuegbarkeit), 0.01,
+                "Verfügbarkeit WP", 0.80, 1.0, float(wp.verfuegbarkeit), 0.01,
                 help="Anteil der Jahresstunden, in denen die WP läuft. Ausfälle sind zufällige, reproduzierbare Blöcke.")
             wp.ausfall_dauer_h = int(st.number_input("Dauer eines Ausfalls [h]", 1, 1000, int(wp.ausfall_dauer_h),
                                                      help="Länge eines einzelnen Ausfallblocks."))
-            wp.ausfall_seed = int(st.number_input("Zufallsmuster (Seed)", 0, 99999, int(wp.ausfall_seed),
-                                                  help="Bestimmt, wann die Ausfälle über das Jahr verteilt liegen. "
-                                                       "Gleicher Wert = gleiche Verteilung, anderer Wert = andere."))
             ausfall_h = round((1 - wp.verfuegbarkeit) * 8760)
             st.caption(f"= ca. {ausfall_h} Ausfallstunden im Jahr, zufällig auf Blöcke von {wp.ausfall_dauer_h} h verteilt.")
         with c2:
@@ -343,15 +341,22 @@ def seite_eingabe() -> None:
             cfg.speicher.kapazitaet_kwh = st.number_input("Kapazität [kWh]", 0.0,
                                                           value=float(cfg.speicher.kapazitaet_kwh), step=1000.0)
             cfg.speicher.verlust_pro_stunde = st.number_input(
-                "Verlust je Stunde [-]", 0.0, 0.05, float(cfg.speicher.verlust_pro_stunde), 0.001, format="%.3f")
+                "Verlust je Stunde [%]", 0.0, 5.0, round(float(cfg.speicher.verlust_pro_stunde) * 100, 4), 0.1,
+                format="%.2f", help="Anteil des Speicherinhalts, der pro Stunde verloren geht.") / 100
 
     with t_wirtschaft:
         c1, c2 = st.columns(2)
         with c1:
-            w.wacc = st.number_input("WACC [-]", 0.0, 0.2, float(w.wacc), 0.005, format="%.3f")
-            w.abschreibungsdauer_jahre = int(st.number_input("Betrachtungsdauer [a]", 1, 40,
+            w.wacc = st.number_input(
+                "WACC [%]", 0.0, 20.0, round(float(w.wacc) * 100, 4), 0.5, format="%.1f",
+                help="Weighted Average Cost of Capital: gewichteter Kapitalkostensatz aus Eigen- und Fremdkapital. "
+                     "Das Tool nutzt ihn als Zinssatz, um die Investition (CAPEX) über die Betrachtungsdauer in "
+                     "jährliche Kosten umzurechnen (Annuität). Ein WACC von 6 % bedeutet 6 % Zinsen pro Jahr.") / 100
+            st.caption("WACC: Verzinsung, die das eingesetzte Kapital mindestens verdienen muss. Höherer Wert = "
+                       "höhere Kapitalkosten und höherer LCOH.")
+            w.abschreibungsdauer_jahre = int(st.number_input("Betrachtungsdauer [Jahre]", 1, 40,
                                                              int(w.abschreibungsdauer_jahre)))
-            w.opex_fix_eur_pro_jahr = st.number_input("Fixe OPEX [EUR/a]", 0.0, value=float(w.opex_fix_eur_pro_jahr))
+            w.opex_fix_eur_pro_jahr = st.number_input("Fixe OPEX [EUR/Jahr]", 0.0, value=float(w.opex_fix_eur_pro_jahr))
         with c2:
             w.capex_waermepumpe_eur = st.number_input("CAPEX Wärmepumpe [EUR]", 0.0, value=float(w.capex_waermepumpe_eur))
             w.capex_backup_eur = st.number_input("CAPEX Elektrodenkessel [EUR]", 0.0, value=float(w.capex_backup_eur))
@@ -363,26 +368,13 @@ def seite_eingabe() -> None:
     with t_strom:
         c1, c2 = st.columns(2)
         with c1:
-            st.markdown("**Netzbezug**")
-            w.netzstrompreis_eur_pro_mwh = st.number_input(
-                "Netzstrompreis (Energie, Rückfall) [EUR/MWh]", 0.0, value=float(w.netzstrompreis_eur_pro_mwh),
-                help="Ein Wert für den Hauptlauf.")
-            w.netzentgelt_eur_pro_mwh = st.number_input("Netzentgelt Arbeitspreis [EUR/MWh]", 0.0,
-                                                        value=float(w.netzentgelt_eur_pro_mwh))
-            w.leistungspreis_eur_pro_kw_a = st.number_input("Leistungspreis [EUR/(kW*a)]", 0.0,
-                                                            value=float(w.leistungspreis_eur_pro_kw_a))
-            w.abgaben_eur_pro_mwh = st.number_input("Umlagen/Steuern Netzbezug [EUR/MWh]", 0.0,
-                                                    value=float(w.abgaben_eur_pro_mwh))
-        with c2:
-            st.markdown("**Betriebsweise Direktleitung**")
+            st.markdown("**Direktleitung**")
             E["modus"] = st.radio("Modus", MODI, index=MODI.index(E["modus"]))
             if cfg.steuerung is None:
                 cfg.steuerung = SteuerungConfig()
             if E["modus"] == MODI[0]:
                 ppa = cfg.ppa or PpaConfig(preis_eur_pro_mwh=60.0)
                 ppa.preis_eur_pro_mwh = st.number_input("PPA-Preis [EUR/MWh]", value=float(ppa.preis_eur_pro_mwh))
-                ppa.sleeving_eur_pro_mwh = st.number_input("Sleeving (nur PPA über Netz) [EUR/MWh]", 0.0,
-                                                           value=float(ppa.sleeving_eur_pro_mwh))
                 ppa.abgaben_direktleitung_eur_pro_mwh = st.number_input(
                     "Abgaben auf Direktstrom [EUR/MWh]", 0.0, value=float(ppa.abgaben_direktleitung_eur_pro_mwh))
                 cfg.ppa = ppa
@@ -397,23 +389,46 @@ def seite_eingabe() -> None:
                     st.info(f"Marktpreise: Abruf über ENTSO-E (Day-Ahead, {cfg.steuerung.marktpreis_zone}, "
                             f"Jahr {cfg.referenzjahr}) beim Berechnen. Token in der Umgebungsvariable ENTSOE_API_KEY nötig.")
 
+
+        with c2:
+            st.markdown("**Netzbezug / Rückfallstrom**")
+            E["modus_netz"] = st.radio(
+                "Preis des Netzstroms", MODI, index=MODI.index(E["modus_netz"]),
+                help="PPA: ein fester Preis. Marktpreisgesteuert: stündlicher Day-Ahead-Preis (ENTSO-E) plus Aufschlag.")
+            if E["modus_netz"] == MODI[0]:
+                w.netzstrom_modus = "fest"
+                w.netzstrompreis_eur_pro_mwh = st.number_input(
+                    "Netzstrompreis (Energie, Rückfall) [EUR/MWh]", 0.0, value=float(w.netzstrompreis_eur_pro_mwh),
+                    help="Ein fester Preis für den Hauptlauf.")
+            else:
+                w.netzstrom_modus = "markt"
+            w.netzentgelt_eur_pro_mwh = st.number_input("Netzentgelt Arbeitspreis [EUR/MWh]", 0.0,
+                                                        value=float(w.netzentgelt_eur_pro_mwh))
+            w.leistungspreis_eur_pro_kw_a = st.number_input("Leistungspreis [EUR/(kW*Jahr)]", 0.0,
+                                                            value=float(w.leistungspreis_eur_pro_kw_a))
+            w.abgaben_eur_pro_mwh = st.number_input("Umlagen/Steuern Netzbezug [EUR/MWh]", 0.0,
+                                                    value=float(w.abgaben_eur_pro_mwh))
+            if E["modus_netz"] == MODI[1]:
+                w.netzstrom_aufschlag_eur_pro_mwh = st.number_input(
+                    "Abgaben auf den Marktpreis [EUR/MWh]", value=float(w.netzstrom_aufschlag_eur_pro_mwh),
+                    help="Wird auf den stündlichen Day-Ahead-Preis addiert.")
         st.divider()
-        if st.button("Berechnen", type="primary"):  # letzter Tab, alle Eingaben sind hier schon uebernommen
+        if st.button("Berechnen", type="primary"):  # letzter Tab, alle Eingaben sind hier schon übernommen
             rechne(cfg, E, U)
 
 
 
 def gebaeude_eingabe(cfg, E) -> None:
-    """Gebaeudetypen fuer lpagg waehlen (Tabelle) plus Wetter-/Kalendereinstellungen."""
+    """Gebäudetypen für lpagg wählen (Tabelle) plus Wetter-/Kalendereinstellungen."""
     lp = cfg.waermebedarf.lpagg or LpaggConfig(gebaeude={})
     st.markdown("**Gebäude (lpagg)**: Zeilen hinzufügen oder löschen, Typ aus der Liste wählen.")
     vorlage = pd.DataFrame(
         [
-            {"Typ": g.house_type, "Anzahl": g.anzahl, "Heizwärme je Gebäude [kWh/a]": g.q_heiz_a_kwh,
+            {"Typ": g.house_type, "Anzahl": g.anzahl, "Heizwärme je Gebäude [kWh/Jahr]": g.q_heiz_a_kwh,
              "Personen": g.n_pers, "Wohneinheiten": g.n_we, "Gleichzeitigkeit (sigma)": g.sigma}
             for g in lp.gebaeude.values()
         ]
-        or [{"Typ": "EFH", "Anzahl": 1, "Heizwärme je Gebäude [kWh/a]": None,
+        or [{"Typ": "EFH", "Anzahl": 1, "Heizwärme je Gebäude [kWh/Jahr]": None,
              "Personen": 3, "Wohneinheiten": 1, "Gleichzeitigkeit (sigma)": 4}]
     )
     tabelle = st.data_editor(
@@ -421,8 +436,8 @@ def gebaeude_eingabe(cfg, E) -> None:
         column_config={
             "Typ": st.column_config.SelectboxColumn("Typ", options=GEBAEUDETYPEN, required=True),
             "Anzahl": st.column_config.NumberColumn("Anzahl", min_value=1, step=1, default=1, required=True),
-            "Heizwärme je Gebäude [kWh/a]": st.column_config.NumberColumn(
-                "Heizwärme je Gebäude [kWh/a]", min_value=0.0,
+            "Heizwärme je Gebäude [kWh/Jahr]": st.column_config.NumberColumn(
+                "Heizwärme je Gebäude [kWh/Jahr]", min_value=0.0,
                 help="Optional. Nur das Verhältnis zwischen den Typen zählt; das Profil wird auf den Jahreswert skaliert."),
             "Personen": st.column_config.NumberColumn("Personen", min_value=0, step=1, default=0),
             "Wohneinheiten": st.column_config.NumberColumn("Wohneinheiten", min_value=0, step=1, default=0),
@@ -450,7 +465,7 @@ def gebaeude_eingabe(cfg, E) -> None:
         index=BUNDESLAENDER.index(lp.feiertage_bundesland) if lp.feiertage_bundesland in BUNDESLAENDER
         else BUNDESLAENDER.index("SH"))
     lp.breitengrad, lp.laengengrad = E["waermenetz"]
-    st.caption(f"Wetter: ERA5-Temperatur des Referenzjahrs am Wärmenetz-Standort "
+    st.caption(f"Wetter: ERA5-Temperatur des Referenzjahrs am Standort des Wärmeerzeugers "
                f"{lp.breitengrad:.4f}, {lp.laengengrad:.4f} (Tab Standort).")
     if not gebaeude:
         st.warning("Mindestens ein Gebäude eintragen.")
@@ -459,11 +474,11 @@ def gebaeude_eingabe(cfg, E) -> None:
 
 # ------------------------------------------------------------------ Rechnen
 def rechne(cfg, E, U) -> None:
-    """Fuehrt die Berechnung aus, legt das Ergebnis im Zustand ab und wechselt zur Ergebnis-Seite."""
+    """Führt die Berechnung aus, legt das Ergebnis im Zustand ab und wechselt zur Ergebnis-Seite."""
     lauf = copy.deepcopy(cfg)
-    lauf.waermepumpe.breitengrad, lauf.waermepumpe.laengengrad = E["waermenetz"]  # ERA5-Temperatur fuer den COP
+    lauf.waermepumpe.breitengrad, lauf.waermepumpe.laengengrad = E["waermenetz"]  # ERA5-Temperatur für den COP
     wl = lauf.windpark.windpowerlib
-    if wl is not None:  # Leitungslaenge = Luftlinie Windpark - Waermenetz (fuer die Break-even-Laenge)
+    if wl is not None:  # Leitungslänge = Luftlinie Windpark - Wärmeerzeuger (für die Break-even-Länge)
         lauf.wirtschaft.leitungslaenge_m = abstand_km((wl.breitengrad, wl.laengengrad), E["waermenetz"]) * 1000
     try:
         with st.spinner("Rechne ..."):
@@ -473,17 +488,17 @@ def rechne(cfg, E, U) -> None:
                     raise ValueError("Kein Erzeugungsprofil hochgeladen (Tab Zeitreihen, Winderzeugung).")
                 erzeugung = load_erzeugungsprofil(als_datei(U["wind"]), lauf.windpark.windpro_block)
             waermelast = None
-            if E["quelle_last"] == QUELLEN_LAST[0]:
+            if E["quelle_last"] == QUELLEN_LAST[2]:
                 if U["last"] is None:
                     raise ValueError("Keine Wärmelast hochgeladen (Tab Zeitreihen, Wärmelast).")
                 waermelast = load_waermebedarf(als_datei(U["last"]))
-            elif E["quelle_last"] == QUELLEN_LAST[2]:
+            elif E["quelle_last"] == QUELLEN_LAST[0]:
                 lauf.waermebedarf.waermelast_pfad = None
                 lauf.waermebedarf.lpagg = None
             else:
                 lauf.waermebedarf.waermelast_pfad = None
             erg = berechne_projekt(lauf, erzeugungsprofil=erzeugung, waermelastprofil=waermelast)  # Preise: ENTSO-E
-    except Exception as e:  # Fehler verstaendlich anzeigen statt App-Absturz
+    except Exception as e:  # Fehler verständlich anzeigen statt App-Absturz
         st.error(f"Berechnung fehlgeschlagen: {e}")
         return
     st.session_state["ergebnis"] = {"erg": erg, "jahr": lauf.referenzjahr}
@@ -526,7 +541,7 @@ def seite_ergebnis() -> None:
         m[1].metric("LCOH reiner Netzbezug", f"{v.lcoh_netzbezug_eur_pro_mwh:.1f} EUR/MWh")
         breakeven = v.breakeven_leitungskosten_eur
     m[2].metric("Break-even Leitungskosten", f"{breakeven / 1000:,.0f} kEUR",
-                delta=f"{(breakeven - v.leitungskosten_aktuell_eur) / 1000:,.0f} kEUR ggue. Annahme")
+                delta=f"{(breakeven - v.leitungskosten_aktuell_eur) / 1000:,.0f} kEUR ggü. Annahme")
     m[3].metric("Direktleitung lohnt sich", "ja" if v.direktleitung_lohnt_sich else "nein")
     laenge_text = leitungslaenge_text(v, erg.config.wirtschaft.leitungslaenge_m)
     if laenge_text:
@@ -602,7 +617,7 @@ def seite_ergebnis() -> None:
         try:
             cfg_e = erg.config
             reihen = einsatz_reihen(b, cfg_e.backup.wirkungsgrad)
-            if "einsatz_jahr" not in erg_state:  # Jahresuebersicht einmal je Rechenlauf rendern
+            if "einsatz_jahr" not in erg_state:  # Jahresübersicht einmal je Rechenlauf rendern
                 erg_state["einsatz_jahr"] = als_png(figur_jahresuebersicht(
                     reihen, cfg_e.waermepumpe.nennleistung_kw, cfg_e.backup.nennleistung_kw,
                     cfg_e.speicher.kapazitaet_kwh))

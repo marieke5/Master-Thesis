@@ -1,12 +1,12 @@
-"""Schnellabschaetzung des Windpark-Erzeugungsprofils mit windpowerlib.
+"""Schnellabschätzung des Windpark-Erzeugungsprofils mit windpowerlib.
 
-ACHTUNG: Das ist eine grobe Abschaetzung aus Reanalyse-Wetterdaten (ca. 30 km
-Aufloesung, keine Standortmessung, pauschale Parkverluste). Sie ersetzt kein
+ACHTUNG: Das ist eine grobe Abschätzung aus Reanalyse-Wetterdaten (ca. 30 km
+Auflösung, keine Standortmessung, pauschale Parkverluste). Sie ersetzt kein
 Ertragsgutachten und sollte in der Arbeit als Vereinfachung gekennzeichnet
-werden. Fuer belastbare Ergebnisse das extern erstellte Profil als CSV nutzen
+werden. Für belastbare Ergebnisse das extern erstellte Profil als CSV nutzen
 (``windpark.quelle: csv``).
 
-windpowerlib ist eine optionale Abhaengigkeit: ``pip install -e ".[wind]"``.
+windpowerlib ist eine optionale Abhängigkeit: ``pip install -e ".[wind]"``.
 """
 
 from __future__ import annotations
@@ -18,13 +18,13 @@ import pandas as pd
 from lcoh_tool.config import WindpowerlibConfig
 from lcoh_tool.wetterdaten import lade_wetterdaten
 
-# Feste Annahme (nicht einstellbar): Rauigkeitslaenge z0 fuer die Hoehenumrechnung des Windes.
-# 0,15 m = offenes bis leicht bewachsenes Gelaende (Acker, Gruenland mit Knicks), typisch fuer Norddeutschland.
+# Feste Annahme (nicht einstellbar): Rauigkeitslänge z0 für die Höhenumrechnung des Windes.
+# 0,15 m = offenes bis leicht bewachsenes Gelände (Acker, Grünland mit Knicks), typisch für Norddeutschland.
 RAUIGKEITSLAENGE_M = 0.15
 
 
 def erzeuge_windprofil(cfg: WindpowerlibConfig) -> pd.Series:
-    """Berechnet das stuendliche Erzeugungsprofil des Windparks in kWh."""
+    """Berechnet das stündliche Erzeugungsprofil des Windparks in kWh."""
     return berechne_windprofil(lade_wetterdaten(cfg), cfg)
 
 
@@ -34,7 +34,7 @@ def berechne_windprofil(wetter: pd.DataFrame, cfg: WindpowerlibConfig) -> pd.Ser
         from windpowerlib import ModelChain, WindTurbine
     except ImportError as fehler:
         raise ImportError(
-            "Fuer windpark.quelle 'windpowerlib' wird windpowerlib benoetigt: "
+            "Für windpark.quelle 'windpowerlib' wird windpowerlib benötigt: "
             'pip install -e ".[wind]"'
         ) from fehler
 

@@ -2,7 +2,7 @@
 
 Das Erzeugungsprofil wird nicht vom Tool berechnet, sondern liegt extern
 vor (z. B. Ertragsgutachten, SCADA-Daten) und wird als CSV mit den Spalten
-``zeitstempel`` und ``energie_kwh`` eingelesen (8.760 Zeilen fuer ein
+``zeitstempel`` und ``energie_kwh`` eingelesen (8.760 Zeilen für ein
 volles Jahr).
 """
 
@@ -15,15 +15,15 @@ import pandas as pd
 
 
 def load_erzeugungsprofil(pfad: str | Path | Any, windpro_block: str = "gesamt") -> pd.Series:
-    """Laedt das Erzeugungsprofil als stundenscharfe Zeitreihe (kWh).
+    """Lädt das Erzeugungsprofil als stundenscharfe Zeitreihe (kWh).
 
     Erwartet eine CSV mit den Spalten ``zeitstempel`` (parsebar als
     Datum/Uhrzeit) und ``energie_kwh``. ``pfad`` ist ein Dateipfad oder ein
-    bereits geoeffnetes Dateiobjekt (z. B. der Upload einer Streamlit-App).
-    Gibt eine ``pd.Series`` zurueck, indiziert auf den Zeitstempel.
+    bereits geöffnetes Dateiobjekt (z. B. der Upload einer Streamlit-App).
+    Gibt eine ``pd.Series`` zurück, indiziert auf den Zeitstempel.
 
     Eine WindPRO-Zeitreihe (Export "Time Variation", Textdatei mit ``;``) wird automatisch
-    erkannt und direkt gelesen, siehe ``lade_windpro``. ``windpro_block`` waehlt dort
+    erkannt und direkt gelesen, siehe ``lade_windpro``. ``windpro_block`` wählt dort
     "gesamt" (alle WEA) oder "je_wea" (eine WEA).
     """
     if isinstance(pfad, (str, Path)):
@@ -68,7 +68,7 @@ def lade_windpro(pfad: str | Path | Any, block: str = "gesamt") -> pd.Series:
     Einheiten, danach ``TT.MM.JJJJ hh:mm;Wert;...`` mit Dezimalkomma. Der erste Block (Spalte 2) ist die Summe
     aller WEA, der zweite Block (Spalte 22) eine einzelne WEA. WindPRO beschriftet jede Stunde
     mit ihrem **Ende** (01:00 = Stunde 00-01 Uhr); der Zeitstempel wird deshalb um eine Stunde
-    auf den Stundenbeginn zurueckgesetzt, damit ein Kalenderjahr genau seine Stunden enthaelt.
+    auf den Stundenbeginn zurückgesetzt, damit ein Kalenderjahr genau seine Stunden enthält.
     """
     if block not in _WINDPRO_SPALTE:
         raise ValueError(f"windpro_block muss 'gesamt' oder 'je_wea' sein, nicht {block!r}.")
@@ -88,11 +88,11 @@ def lade_windpro(pfad: str | Path | Any, block: str = "gesamt") -> pd.Series:
     df["kw"] = pd.to_numeric(df["kw"].str.replace(",", ".", regex=False), errors="coerce")
     df = df.dropna()
     if df.empty:
-        raise ValueError("WindPRO-Datei enthaelt keine lesbaren Zeilen.")
+        raise ValueError("WindPRO-Datei enthält keine lesbaren Zeilen.")
     serie = df.set_index("t")["kw"].sort_index()
     serie.index = serie.index - pd.Timedelta(hours=1)
     serie.index.name = "zeitstempel"
-    return serie.rename("erzeugung_kwh")  # kW ueber 1 h = kWh
+    return serie.rename("erzeugung_kwh")  # kW über 1 h = kWh
 
 
 def _pruefe_spalten(df: pd.DataFrame, erwartete_spalten: set[str], pfad: Any) -> None:

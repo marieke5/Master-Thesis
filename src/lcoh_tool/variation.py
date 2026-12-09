@@ -1,7 +1,7 @@
-"""Variationsrechnung: Speichergroesse x Preisschwelle der preisgesteuerten Direktleitung.
+"""Variationsrechnung: Speichergröße x Preisschwelle der preisgesteuerten Direktleitung.
 
-Profile (Wind, Waermelast, Marktpreise) werden einmal geladen und fuer alle Varianten
-wiederverwendet. Die Speicher-Investition wird linear mit der Kapazitaet skaliert
+Profile (Wind, Wärmelast, Marktpreise) werden einmal geladen und für alle Varianten
+wiederverwendet. Die Speicher-Investition wird linear mit der Kapazität skaliert
 (``capex_speicher_eur / kapazitaet_kwh`` der Basis-Config je kWh, oder explizit
 ``capex_eur_pro_kwh``).
 
@@ -40,9 +40,9 @@ def variiere(
     marktpreis: pd.Series | None = None,
     direktstrompreise_eur_mwh: Sequence[float] | None = None,
 ) -> pd.DataFrame:
-    """Rechnet alle Kombinationen und gibt eine Tabelle (eine Zeile je Variante) zurueck.
+    """Rechnet alle Kombinationen und gibt eine Tabelle (eine Zeile je Variante) zurück.
 
-    Mit ``direktstrompreise_eur_mwh`` wird der Windstrom zusaetzlich zu einem festen Preis
+    Mit ``direktstrompreise_eur_mwh`` wird der Windstrom zusätzlich zu einem festen Preis
     (EUR/MWh) statt zum Marktpreis bewertet und der Preis mitvariiert.
     """
     if config.steuerung is None:
@@ -54,7 +54,7 @@ def variiere(
 
     erzeugung = erzeugung if erzeugung is not None else lade_erzeugung(config)
     waermelast = waermelast if waermelast is not None else lade_waermelast(config)
-    if marktpreis is None and config.ppa is None:  # mit PPA keine Marktpreisreihe noetig
+    if marktpreis is None and config.ppa is None:  # mit PPA keine Marktpreisreihe nötig
         marktpreis = lade_marktpreisreihe(config)
 
     zeilen = []
@@ -101,7 +101,7 @@ def variiere(
 def breakeven_direktstrompreis(gruppe: pd.DataFrame) -> float | None:
     """Direktstrompreis, bei dem der Vorteil der Direktleitung 0 wird (lineare Interpolation).
 
-    Gibt None zurueck, wenn der Vorteil im untersuchten Preisbereich nie das Vorzeichen wechselt
+    Gibt None zurück, wenn der Vorteil im untersuchten Preisbereich nie das Vorzeichen wechselt
     (dann ist die Direktleitung durchgehend besser oder durchgehend schlechter).
     """
     g = gruppe.sort_values("direktstrompreis_eur_mwh")
@@ -118,7 +118,7 @@ def breakeven_direktstrompreis(gruppe: pd.DataFrame) -> float | None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Speicher x Preisschwelle variieren")
     parser.add_argument("--config", required=True)
-    parser.add_argument("--speicher", type=float, nargs="+", required=True, help="Kapazitaeten in kWh (thermisch)")
+    parser.add_argument("--speicher", type=float, nargs="+", required=True, help="Kapazitäten in kWh (thermisch)")
     parser.add_argument("--schwellen", type=float, nargs="+", required=True, help="Preisschwellen in EUR/MWh")
     parser.add_argument("--capex-pro-kwh", type=float, default=None)
     parser.add_argument("--direktstrompreise", type=float, nargs="+", default=None,
